@@ -760,7 +760,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     }
 
     if (!navigator.mediaDevices || !('getDisplayMedia' in navigator.mediaDevices)) {
-      showToast('Screen sharing requires a desktop/supported browser with getDisplayMedia.');
+      showToast('Screen sharing is not supported by this browser. You can still watch shared screens, use voice, video, and chat.');
       return;
     }
 
@@ -848,6 +848,10 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     const url = new URL(window.location.href);
     url.searchParams.set('room', joinConfig.roomCode);
     url.searchParams.set('transport', joinConfig.transport);
+    if (!navigator.clipboard?.writeText) {
+      showToast(`Share Room Code: ${joinConfig.roomCode}`);
+      return;
+    }
     navigator.clipboard.writeText(url.toString()).then(() => {
       setCopiedLink(true);
       showToast('Invite link copied! Paste it to your friends to join instantly.');
@@ -931,7 +935,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const activePreset = QUALITY_PRESETS[qualityPreset];
 
   return (
-    <div className="h-screen w-screen bg-obsidian-950 text-slate-100 flex flex-col overflow-hidden select-none">
+    <div className="h-screen h-[100dvh] w-full bg-obsidian-950 text-slate-100 flex flex-col overflow-hidden">
       {/* Floating Emoji Reactions Overlay */}
       <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
         {reactions.map((r) => (
@@ -966,7 +970,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           <span className="font-bold text-sm text-white hidden md:inline">PulseStream</span>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-obsidian-950 border border-slate-800">
-            <span className="text-xs font-mono text-emerald-300 truncate max-w-[130px] sm:max-w-[200px]">
+            <span className="text-xs font-mono text-emerald-300 truncate max-w-[90px] sm:max-w-[200px]">
               {joinConfig.roomCode}
             </span>
             <button
@@ -1025,6 +1029,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             type="button"
             onClick={() => setSettingsOpen(true)}
             title="Open Stream Quality & Audio Engine Settings"
+            aria-label="Open stream quality and audio settings"
             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium transition ${
               stats.adaptiveStepDown
                 ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
@@ -1042,7 +1047,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                   : 'text-rose-400'
               }`}
             />
-            <span className="font-mono text-[11px]">
+            <span className="hidden sm:inline font-mono text-[11px]">
               {stats.rttMs !== null ? `${Math.round(stats.rttMs)}ms` : activePreset.label}
             </span>
             {(stats.outboundScreenKbps > 0 || stats.inboundScreenKbps > 0) && (
@@ -1074,8 +1079,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       </header>
 
       {/* MIDDLE STAGE + OPTIONAL RIGHT SIDEBAR */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        <main className="flex-1 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-3 min-h-0 overflow-hidden">
+      <div className="relative flex-1 flex min-h-0 overflow-hidden">
+        <main className="flex-1 min-w-0 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-3 min-h-0 overflow-hidden">
           {spotlightItem ? (
             <>
               {/* THEATER MAIN STAGE (80% area for ultra-clear screen share) */}
@@ -1201,7 +1206,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           ) : (
             /* RESPONSIVE GOOGLE-MEET STYLE EQUAL GRID WHEN NO ONE IS SPOTLIGHTED */
             <div
-              className={`flex-1 grid gap-3 min-h-0 ${
+              className={`flex-1 grid gap-3 min-h-0 overflow-y-auto auto-rows-[minmax(160px,1fr)] ${
                 totalPeopleCount + screenTiles.length <= 1
                   ? 'grid-cols-1 max-w-4xl mx-auto w-full'
                   : totalPeopleCount + screenTiles.length === 2
@@ -1277,7 +1282,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       </div>
 
       {/* BOTTOM GOOGLE-MEET STYLE DOCK */}
-      <footer className="h-20 px-3 sm:px-6 border-t border-slate-800/80 bg-obsidian-900/95 backdrop-blur-xl flex items-center justify-between gap-2 shrink-0 z-30">
+      <footer className="call-dock px-2 sm:px-6 py-2 sm:py-0 sm:h-20 border-t border-slate-800/80 bg-obsidian-900/95 backdrop-blur-xl flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-2 shrink-0 z-30">
         {/* Left: Call Mode Quick Switcher (Voice-Only vs Video Call) */}
         <div className="hidden md:flex items-center gap-2 min-w-[200px]">
           <button
@@ -1305,13 +1310,13 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
         </div>
 
         {/* Center Primary Action Controls */}
-        <div className="flex items-center justify-center gap-2 sm:gap-3 mx-auto">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 sm:mx-auto">
           {/* Mic Toggle */}
           <button
             type="button"
             onClick={toggleMic}
             title={micEnabled ? 'Mute Microphone' : 'Unmute Microphone'}
-            className={`p-3.5 rounded-2xl border transition flex items-center justify-center ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition flex items-center justify-center ${
               micEnabled
                 ? 'bg-slate-800/90 hover:bg-slate-700 text-white border-slate-700'
                 : 'bg-rose-600 hover:bg-rose-500 text-white border-rose-500 shadow-lg shadow-rose-600/25'
@@ -1325,7 +1330,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             type="button"
             onClick={toggleCamera}
             title={camEnabled ? 'Turn Off Camera (Voice Only)' : 'Turn On Camera (Video Call)'}
-            className={`p-3.5 rounded-2xl border transition flex items-center justify-center ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition flex items-center justify-center ${
               camEnabled
                 ? 'bg-slate-800/90 hover:bg-slate-700 text-white border-slate-700'
                 : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
@@ -1339,7 +1344,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             type="button"
             onClick={toggleScreenShare}
             title={screenSharing ? 'Stop Sharing Screen' : 'Share Screen + Stereo Audio'}
-            className={`px-4 sm:px-5 py-3.5 rounded-2xl font-bold text-xs sm:text-sm border transition flex items-center gap-2 shadow-lg ${
+            className={`px-2.5 sm:px-5 py-2.5 sm:py-3.5 rounded-2xl font-bold text-xs sm:text-sm border transition flex items-center gap-2 shadow-lg ${
               screenSharing
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-emerald-600/25'
                 : 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400 shadow-indigo-600/30'
@@ -1378,7 +1383,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
               type="button"
               onClick={() => setReactionBarOpen((o) => !o)}
               title="Send Live Reaction"
-              className="p-3.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition hidden sm:flex"
+              className="p-2.5 sm:p-3.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex"
             >
               <Smile className="w-5 h-5" />
             </button>
@@ -1389,7 +1394,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             type="button"
             onClick={() => setHandRaised((h) => !h)}
             title={handRaised ? 'Lower Hand' : 'Raise Hand'}
-            className={`p-3.5 rounded-2xl border transition hidden sm:flex ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition flex ${
               handRaised
                 ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg shadow-amber-500/20'
                 : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
@@ -1403,7 +1408,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             type="button"
             onClick={() => setSettingsOpen(true)}
             title="Stream Quality, Low-Internet & Studio Audio Settings"
-            className="p-3.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+            className="p-2.5 sm:p-3.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
           >
             <Sliders className="w-5 h-5" />
           </button>
@@ -1413,7 +1418,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             type="button"
             onClick={onLeaveRoom}
             title="Leave Room"
-            className="px-4 py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs sm:text-sm border border-rose-500 shadow-lg shadow-rose-600/25 flex items-center gap-1.5 transition"
+            className="px-2.5 sm:px-4 py-2.5 sm:py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs sm:text-sm border border-rose-500 shadow-lg shadow-rose-600/25 flex items-center gap-1.5 transition"
           >
             <PhoneOff className="w-5 h-5" />
             <span className="hidden lg:inline">Leave</span>
@@ -1421,7 +1426,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
         </div>
 
         {/* Right: Chat & Friends Drawer Toggles */}
-        <div className="flex items-center justify-end gap-2 min-w-[96px] md:min-w-[200px]">
+        <div className="flex items-center justify-center sm:justify-end gap-2 w-full sm:w-auto md:min-w-[200px]">
           <button
             type="button"
             onClick={() => {
@@ -1452,6 +1457,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             type="button"
             onClick={() => setSideTab((curr) => (curr === 'people' ? null : 'people'))}
             title="Show Connected Friends"
+            aria-label={`Show connected friends (${totalPeopleCount})`}
             className={`p-3 rounded-xl border transition flex items-center gap-1.5 text-xs font-semibold ${
               sideTab === 'people'
                 ? 'bg-indigo-600 text-white border-indigo-400'

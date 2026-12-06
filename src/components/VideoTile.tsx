@@ -213,7 +213,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
       </div>
 
       {/* Top Right Hover Controls: Pin, PiP, Fullscreen, Individual Volume */}
-      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 z-20">
+      <div className="tile-controls absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 z-20">
         {hasRemoteAudioTrack && (
           <div className="flex items-center gap-1.5 bg-slate-950/85 backdrop-blur-md border border-slate-700/70 rounded-full px-2 py-1">
             <button

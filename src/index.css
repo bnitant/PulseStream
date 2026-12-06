@@ -29,3 +29,26 @@
 .mirror-video {
   transform: scaleX(-1);
 }
+
+.call-dock {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (hover: none) {
+  .tile-controls {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 639px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+@media (max-width: 359px) {
+  .call-dock > div:nth-child(2) > button,
+  .call-dock > div:nth-child(2) > div > button {
+    padding: 0.5rem;
+  }
+}
