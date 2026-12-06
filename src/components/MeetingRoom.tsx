@@ -63,6 +63,9 @@ type ReactionPayload = {
 
 const REACTION_EMOJIS = ['🔥', '😂', '👏', '❤️', '🎉', '😮'];
 
+// Trystero finishes leaving asynchronously and caches rooms until that completes.
+let pendingRoomLeave: Promise<void> = Promise.resolve();
+
 export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   joinConfig,
   onLeaveRoom,
@@ -295,191 +298,208 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
   // 2. Connect Serverless WebRTC Room & Register Actions
   useEffect(() => {
-    const room = connectSignalingRoom(
-      joinConfig.roomCode,
-      joinConfig.transport,
-      joinConfig.password
-    );
-    roomRef.current = room;
+    let cancelled = false;
+    let activeRoom: ReturnType<typeof connectSignalingRoom> | null = null;
 
-    // Action namespaces must be <= 12 bytes in Trystero
-    const [sendMeta, getMeta] = room.makeAction<ParticipantMeta>('meta');
-    const [sendChat, getChat] = room.makeAction<ChatMessage>('chat');
-    const [sendReaction, getReaction] = room.makeAction<ReactionPayload>('react');
+    const connect = async () => {
+      await pendingRoomLeave;
+      if (cancelled) return;
 
-    sendMetaRef.current = sendMeta;
-    sendChatRef.current = sendChat;
-    sendReactionRef.current = sendReaction;
-
-    appendSystemMessage(
-      `Room "${joinConfig.roomCode}" ready — share the room link so friends can join!`
-    );
-
-    room.onPeerJoin((peerId) => {
-      playUiSound('join');
-
-      setPeersMap((prev) => ({
-        ...prev,
-        [peerId]: prev[peerId] || {
-          peerId,
-          meta: {
-            peerId,
-            name: `Friend-${peerId.slice(0, 4)}`,
-            avatarColor: pickAvatarColor(peerId),
-            micEnabled: true,
-            camEnabled: false,
-            screenSharing: false,
-            handRaised: false,
-            callMode: 'voice',
-            joinedAt: Date.now(),
-          },
-          cameraStream: null,
-          screenStream: null,
-          pingMs: null,
-          speaking: false,
-        },
-      }));
-
-      // Send our metadata & active streams to the newly joined friend
-      sendMeta(localMetaRef.current, peerId).catch(() => {});
-
-      if (localCamStreamRef.current) {
-        room.addStream(
-          localCamStreamRef.current,
-          peerId,
-          { kind: 'camera' }
-        );
-      }
-      if (localScreenStreamRef.current) {
-        room.addStream(
-          localScreenStreamRef.current,
-          peerId,
-          { kind: 'screen' }
-        );
-      }
-
-      setTimeout(() => {
-        syncWebRTCOptimizations();
-      }, 600);
-    });
-
-    room.onPeerLeave((peerId) => {
-      playUiSound('leave');
-      setPeersMap((prev) => {
-        const leavingName = prev[peerId]?.meta.name || 'A friend';
-        appendSystemMessage(`${leavingName} left the room`);
-        const next = { ...prev };
-        delete next[peerId];
-        return next;
-      });
-      setPinnedTargetId((curr) =>
-        curr && curr.includes(peerId) ? null : curr
+      const room = connectSignalingRoom(
+        joinConfig.roomCode,
+        joinConfig.transport,
+        joinConfig.password
       );
-    });
+      activeRoom = room;
+      roomRef.current = room;
 
-    getMeta((incomingMeta, peerId) => {
-      setPeersMap((prev) => {
-        const existed = Boolean(prev[peerId]);
-        const prevName = prev[peerId]?.meta.name;
-        if (!existed || (prevName?.startsWith('Friend-') && !incomingMeta.name.startsWith('Friend-'))) {
-          appendSystemMessage(`${incomingMeta.name} joined the call`);
-        }
-        return {
+      // Action namespaces must be <= 12 bytes in Trystero
+      const [sendMeta, getMeta] = room.makeAction<ParticipantMeta>('meta');
+      const [sendChat, getChat] = room.makeAction<ChatMessage>('chat');
+      const [sendReaction, getReaction] = room.makeAction<ReactionPayload>('react');
+
+      sendMetaRef.current = sendMeta;
+      sendChatRef.current = sendChat;
+      sendReactionRef.current = sendReaction;
+
+      appendSystemMessage(
+        `Room "${joinConfig.roomCode}" ready — share the room link so friends can join!`
+      );
+
+      room.onPeerJoin((peerId) => {
+        playUiSound('join');
+
+        setPeersMap((prev) => ({
           ...prev,
-          [peerId]: {
+          [peerId]: prev[peerId] || {
             peerId,
-            meta: { ...incomingMeta, peerId },
-            cameraStream: prev[peerId]?.cameraStream || null,
-            screenStream: prev[peerId]?.screenStream || null,
-            pingMs: prev[peerId]?.pingMs ?? null,
-            speaking: prev[peerId]?.speaking ?? false,
+            meta: {
+              peerId,
+              name: `Friend-${peerId.slice(0, 4)}`,
+              avatarColor: pickAvatarColor(peerId),
+              micEnabled: true,
+              camEnabled: false,
+              screenSharing: false,
+              handRaised: false,
+              callMode: 'voice',
+              joinedAt: Date.now(),
+            },
+            cameraStream: null,
+            screenStream: null,
+            pingMs: null,
+            speaking: false,
           },
-        };
-      });
-    });
+        }));
 
-    room.onPeerStream((stream, peerId, metadata) => {
-      const metaObj = metadata as unknown as StreamMetaTag | null;
-      let kind: 'camera' | 'screen' = metaObj?.kind === 'screen' ? 'screen' : 'camera';
+        // Send our metadata & active streams to the newly joined friend
+        sendMeta(localMetaRef.current, peerId).catch(() => {});
 
-      // Fallback heuristic if metadata arrives out-of-band: check video settings or existing stream
-      if (!metaObj?.kind) {
-        const vTrack = stream.getVideoTracks()[0];
-        const settings = vTrack?.getSettings();
-        if (settings?.width && settings.width >= 1000) {
-          kind = 'screen';
+        if (localCamStreamRef.current) {
+          room.addStream(
+            localCamStreamRef.current,
+            peerId,
+            { kind: 'camera' }
+          );
         }
-      }
-
-      setPeersMap((prev) => {
-        const existing = prev[peerId] || {
-          peerId,
-          meta: {
+        if (localScreenStreamRef.current) {
+          room.addStream(
+            localScreenStreamRef.current,
             peerId,
-            name: `Friend-${peerId.slice(0, 4)}`,
-            avatarColor: pickAvatarColor(peerId),
-            micEnabled: true,
-            camEnabled: kind === 'camera',
-            screenSharing: kind === 'screen',
-            handRaised: false,
-            callMode: 'voice',
-            joinedAt: Date.now(),
-          },
-          cameraStream: null,
-          screenStream: null,
-          pingMs: null,
-          speaking: false,
-        };
+            { kind: 'screen' }
+          );
+        }
 
-        return {
-          ...prev,
-          [peerId]: {
-            ...existing,
-            cameraStream: kind === 'camera' ? stream : existing.cameraStream,
-            screenStream: kind === 'screen' ? stream : existing.screenStream,
-          },
-        };
+        setTimeout(() => {
+          syncWebRTCOptimizations();
+        }, 600);
       });
 
-      if (kind === 'screen') {
-        playUiSound('share');
-      }
+      room.onPeerLeave((peerId) => {
+        playUiSound('leave');
+        setPeersMap((prev) => {
+          const leavingName = prev[peerId]?.meta.name || 'A friend';
+          appendSystemMessage(`${leavingName} left the room`);
+          const next = { ...prev };
+          delete next[peerId];
+          return next;
+        });
+        setPinnedTargetId((curr) =>
+          curr && curr.includes(peerId) ? null : curr
+        );
+      });
 
-      // Clean up if remote screen share stops tracks
-      stream.getVideoTracks().forEach((track) => {
-        track.addEventListener('ended', () => {
-          if (kind === 'screen') {
-            setPeersMap((prev) => {
-              if (!prev[peerId]) return prev;
-              return {
-                ...prev,
-                [peerId]: { ...prev[peerId], screenStream: null },
-              };
-            });
+      getMeta((incomingMeta, peerId) => {
+        setPeersMap((prev) => {
+          const existed = Boolean(prev[peerId]);
+          const prevName = prev[peerId]?.meta.name;
+          if (!existed || (prevName?.startsWith('Friend-') && !incomingMeta.name.startsWith('Friend-'))) {
+            appendSystemMessage(`${incomingMeta.name} joined the call`);
           }
+          return {
+            ...prev,
+            [peerId]: {
+              peerId,
+              meta: { ...incomingMeta, peerId },
+              cameraStream: prev[peerId]?.cameraStream || null,
+              screenStream: prev[peerId]?.screenStream || null,
+              pingMs: prev[peerId]?.pingMs ?? null,
+              speaking: prev[peerId]?.speaking ?? false,
+            },
+          };
         });
       });
 
-      setTimeout(() => {
-        syncWebRTCOptimizations();
-      }, 400);
-    });
+      room.onPeerStream((stream, peerId, metadata) => {
+        const metaObj = metadata as unknown as StreamMetaTag | null;
+        let kind: 'camera' | 'screen' = metaObj?.kind === 'screen' ? 'screen' : 'camera';
 
-    getChat((msg) => {
-      setMessages((prev) => [...prev, msg]);
-      if (sideTabRef.current !== 'chat') {
-        setUnreadChatCount((c) => c + 1);
-        playUiSound('chat');
-      }
-    });
+        // Fallback heuristic if metadata arrives out-of-band: check video settings or existing stream
+        if (!metaObj?.kind) {
+          const vTrack = stream.getVideoTracks()[0];
+          const settings = vTrack?.getSettings();
+          if (settings?.width && settings.width >= 1000) {
+            kind = 'screen';
+          }
+        }
 
-    getReaction((payload) => {
-      spawnFloatingReaction(payload.emoji, payload.senderName);
-    });
+        setPeersMap((prev) => {
+          const existing = prev[peerId] || {
+            peerId,
+            meta: {
+              peerId,
+              name: `Friend-${peerId.slice(0, 4)}`,
+              avatarColor: pickAvatarColor(peerId),
+              micEnabled: true,
+              camEnabled: kind === 'camera',
+              screenSharing: kind === 'screen',
+              handRaised: false,
+              callMode: 'voice',
+              joinedAt: Date.now(),
+            },
+            cameraStream: null,
+            screenStream: null,
+            pingMs: null,
+            speaking: false,
+          };
+
+          return {
+            ...prev,
+            [peerId]: {
+              ...existing,
+              cameraStream: kind === 'camera' ? stream : existing.cameraStream,
+              screenStream: kind === 'screen' ? stream : existing.screenStream,
+            },
+          };
+        });
+
+        if (kind === 'screen') {
+          playUiSound('share');
+        }
+
+        // Clean up if remote screen share stops tracks
+        stream.getVideoTracks().forEach((track) => {
+          track.addEventListener('ended', () => {
+            if (kind === 'screen') {
+              setPeersMap((prev) => {
+                if (!prev[peerId]) return prev;
+                return {
+                  ...prev,
+                  [peerId]: { ...prev[peerId], screenStream: null },
+                };
+              });
+            }
+          });
+        });
+
+        setTimeout(() => {
+          syncWebRTCOptimizations();
+        }, 400);
+      });
+
+      getChat((msg) => {
+        setMessages((prev) => [...prev, msg]);
+        if (sideTabRef.current !== 'chat') {
+          setUnreadChatCount((c) => c + 1);
+          playUiSound('chat');
+        }
+      });
+
+      getReaction((payload) => {
+        spawnFloatingReaction(payload.emoji, payload.senderName);
+      });
+    };
+
+    void connect();
 
     return () => {
-      room.leave().catch(() => {});
+      cancelled = true;
+      if (activeRoom) {
+        pendingRoomLeave = activeRoom.leave().catch(() => {});
+      }
       roomRef.current = null;
+      sendMetaRef.current = null;
+      sendChatRef.current = null;
+      sendReactionRef.current = null;
       localScreenStreamRef.current?.getTracks().forEach((t) => t.stop());
       localCamStreamRef.current?.getTracks().forEach((t) => t.stop());
       rawMicCamStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -827,6 +847,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const handleCopyInviteLink = () => {
     const url = new URL(window.location.href);
     url.searchParams.set('room', joinConfig.roomCode);
+    url.searchParams.set('transport', joinConfig.transport);
     navigator.clipboard.writeText(url.toString()).then(() => {
       setCopiedLink(true);
       showToast('Invite link copied! Paste it to your friends to join instantly.');

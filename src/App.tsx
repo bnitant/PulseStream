@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { JoinConfig, Lobby } from './components/Lobby';
 import { MeetingRoom } from './components/MeetingRoom';
+import { SignalingTransport } from './types';
 
 export const App: React.FC = () => {
   const [joinConfig, setJoinConfig] = useState<JoinConfig | null>(null);
   const [urlRoomCode, setUrlRoomCode] = useState<string>('');
+  const [urlTransport, setUrlTransport] = useState<SignalingTransport>(() => {
+    const value = new URLSearchParams(window.location.search).get('transport');
+    return value === 'mqtt' || value === 'torrent' ? value : 'nostr';
+  });
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -17,6 +22,8 @@ export const App: React.FC = () => {
   const handleJoin = (cfg: JoinConfig) => {
     const url = new URL(window.location.href);
     url.searchParams.set('room', cfg.roomCode);
+    url.searchParams.set('transport', cfg.transport);
+    setUrlTransport(cfg.transport);
     window.history.replaceState({}, '', url.toString());
     setJoinConfig(cfg);
   };
@@ -29,7 +36,7 @@ export const App: React.FC = () => {
     return <MeetingRoom joinConfig={joinConfig} onLeaveRoom={handleLeave} />;
   }
 
-  return <Lobby initialRoomCode={urlRoomCode} onJoin={handleJoin} />;
+  return <Lobby initialRoomCode={urlRoomCode} initialTransport={urlTransport} onJoin={handleJoin} />;
 };
 
 export default App;

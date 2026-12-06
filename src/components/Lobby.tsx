@@ -33,10 +33,11 @@ export interface JoinConfig {
 
 interface LobbyProps {
   initialRoomCode: string;
+  initialTransport: SignalingTransport;
   onJoin: (config: JoinConfig) => void;
 }
 
-export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
+export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport, onJoin }) => {
   const [displayName, setDisplayName] = useState<string>(() => {
     return localStorage.getItem('pulsestream_name') || '';
   });
@@ -48,7 +49,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
   const [micEnabled, setMicEnabled] = useState<boolean>(true);
   const [camEnabled, setCamEnabled] = useState<boolean>(false);
   const [qualityPreset, setQualityPreset] = useState<StreamQualityPreset>('balanced');
-  const [transport, setTransport] = useState<SignalingTransport>('nostr');
+  const [transport, setTransport] = useState<SignalingTransport>(initialTransport);
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [permissionNote, setPermissionNote] = useState<string | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
