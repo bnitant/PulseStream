@@ -33,10 +33,11 @@ export interface JoinConfig {
 
 interface LobbyProps {
   initialRoomCode: string;
+  initialTransport: SignalingTransport;
   onJoin: (config: JoinConfig) => void;
 }
 
-export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
+export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport, onJoin }) => {
   const [displayName, setDisplayName] = useState<string>(() => {
     return localStorage.getItem('pulsestream_name') || '';
   });
@@ -48,7 +49,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
   const [micEnabled, setMicEnabled] = useState<boolean>(true);
   const [camEnabled, setCamEnabled] = useState<boolean>(false);
   const [qualityPreset, setQualityPreset] = useState<StreamQualityPreset>('balanced');
-  const [transport, setTransport] = useState<SignalingTransport>('nostr');
+  const [transport, setTransport] = useState<SignalingTransport>(initialTransport);
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [permissionNote, setPermissionNote] = useState<string | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -171,7 +172,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-800">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>Serverless WebRTC · Vercel Ready</span>
@@ -205,7 +206,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
 
           {/* Green-Room Camera / Voice Preview Card */}
           <div className="rounded-2xl bg-obsidian-900/90 border border-slate-800 overflow-hidden shadow-2xl">
-            <div className="relative aspect-video bg-obsidian-950 flex items-center justify-center">
+            <div className="relative min-h-[260px] sm:min-h-0 sm:aspect-video bg-obsidian-950 flex items-center justify-center">
               {camEnabled && previewStream ? (
                 <video
                   ref={previewVideoRef}
@@ -215,7 +216,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
                   className="w-full h-full object-cover mirror-video"
                 />
               ) : (
-                <div className="flex flex-col items-center text-center p-6 space-y-3">
+                <div className="flex flex-col items-center text-center px-4 pt-16 pb-16 sm:p-6 space-y-3">
                   <div className="w-16 h-16 rounded-full bg-gradient-to-br from-indigo-600/30 to-emerald-500/20 border border-indigo-500/40 flex items-center justify-center">
                     <Headphones className="w-8 h-8 text-indigo-300" />
                   </div>
@@ -259,7 +260,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
               </div>
 
               {/* Quick Mic / Cam toggles */}
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2.5">
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2.5 whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => setMicEnabled((m) => !m)}
@@ -329,7 +330,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
         <div className="lg:col-span-6">
           <form
             onSubmit={handleSubmit}
-            className="p-6 sm:p-7 rounded-3xl bg-obsidian-900/95 border border-slate-800 shadow-2xl space-y-5"
+            className="p-4 sm:p-7 rounded-3xl bg-obsidian-900/95 border border-slate-800 shadow-2xl space-y-5"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -347,10 +348,11 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
 
             {/* Your Display Name */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label htmlFor="display-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Your Display Name
               </label>
               <input
+                id="display-name"
                 type="text"
                 required
                 maxLength={32}
@@ -364,7 +366,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
             {/* Room Code */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-300">
+                <label htmlFor="room-code" className="text-xs font-semibold text-slate-300">
                   Room Code (Share this with friends)
                 </label>
                 <button
@@ -382,6 +384,8 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, onJoin }) => {
                 maxLength={48}
                 value={roomCode}
                 onChange={(e) => setRoomCode(e.target.value)}
+                id="room-code"
+                autoCapitalize="none"
                 placeholder="e.g. movie-night-room"
                 className="w-full px-4 py-2.5 rounded-xl bg-obsidian-950 border border-slate-700/80 focus:border-indigo-500 focus:outline-none text-sm font-mono text-emerald-300 placeholder-slate-500 transition"
               />

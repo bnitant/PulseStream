@@ -54,7 +54,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   const quickChips = ['🔥 Crisp stream!', '😂', '🔊 Turn volume up?', '👍 Looks smooth!'];
 
   return (
-    <aside className="w-full sm:w-80 lg:w-96 h-full bg-obsidian-900/95 backdrop-blur-xl border-l border-slate-800/90 flex flex-col shrink-0 z-30">
+    <aside className="absolute inset-0 sm:static w-full sm:w-80 lg:w-96 h-full min-h-0 bg-obsidian-900/95 backdrop-blur-xl border-l border-slate-800/90 flex flex-col shrink-0 z-30">
       {/* Header Tabs */}
       <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-800">
         <div className="flex items-center gap-1 bg-obsidian-950 p-1 rounded-xl border border-slate-800">
@@ -179,6 +179,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
+                aria-label="Message everyone"
                 placeholder="Send a message to everyone..."
                 maxLength={800}
                 className="flex-1 bg-transparent text-sm text-slate-100 placeholder-slate-500 focus:outline-none py-1"
