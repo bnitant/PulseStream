@@ -1,5 +1,22 @@
 import { useEffect, useState } from 'react';
 
+// A single shared AudioContext for all voice-activity detectors. Creating a new
+// AudioContext per video tile quickly exhausts the browser's limit (~6) when
+// several participants are present, which silently breaks speaking detection.
+let voiceActivityCtx: AudioContext | null = null;
+function getVoiceActivityCtx(): AudioContext | null {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!voiceActivityCtx) voiceActivityCtx = new AudioCtx();
+    if (voiceActivityCtx.state === 'suspended') voiceActivityCtx.resume().catch(() => {});
+    return voiceActivityCtx;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Lightweight WebAudio RMS voice-activity detector so speaking friends
  * highlight with a glowing emerald ring — zero extra CPU overhead.
@@ -20,15 +37,16 @@ export function useVoiceActivity(stream: MediaStream | null, enabled = true): bo
     }
 
     let ctx: AudioContext | null = null;
-    let rafId: number | null = null;
+    let source: MediaStreamAudioSourceNode | null = null;
     let intervalId: ReturnType<typeof setInterval> | null = null;
 
     try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      ctx = new AudioCtx();
-      const source = ctx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+      ctx = getVoiceActivityCtx();
+      if (!ctx) {
+        setSpeaking(false);
+        return;
+      }
+      source = ctx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.65;
@@ -59,11 +77,8 @@ export function useVoiceActivity(stream: MediaStream | null, enabled = true): bo
     }
 
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
       if (intervalId) clearInterval(intervalId);
-      if (ctx && ctx.state !== 'closed') {
-        ctx.close().catch(() => {});
-      }
+      if (source) source.disconnect();
     };
   }, [stream, enabled]);
 

@@ -117,6 +117,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
   // Mutable refs for event handlers so WebRTC callbacks always see fresh state
   const roomRef = useRef<Room | null>(null);
+  const peersMapRef = useRef<Record<string, PeerMediaState>>({});
   const sendMetaRef = useRef<ActionSender<ParticipantMeta> | null>(null);
   const sendChatRef = useRef<ActionSender<ChatMessage> | null>(null);
   const sendReactionRef = useRef<ActionSender<ReactionPayload> | null>(null);
@@ -158,6 +159,12 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
   const localMetaRef = useRef<ParticipantMeta>(localMeta);
   localMetaRef.current = localMeta;
+
+  // Keep a ref mirror of peers so event handlers can read the latest map
+  // without capturing a stale closure (used for join/leave announcements).
+  useEffect(() => {
+    peersMapRef.current = peersMap;
+  }, [peersMap]);
 
   const showToast = useCallback((msg: string) => {
     setToastBanner(msg);
@@ -376,9 +383,9 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
       room.onPeerLeave((peerId) => {
         playUiSound('leave');
+        const leavingName = peersMapRef.current[peerId]?.meta.name || 'A friend';
+        appendSystemMessage(`${leavingName} left the room`);
         setPeersMap((prev) => {
-          const leavingName = prev[peerId]?.meta.name || 'A friend';
-          appendSystemMessage(`${leavingName} left the room`);
           const next = { ...prev };
           delete next[peerId];
           return next;
@@ -389,24 +396,25 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       });
 
       getMeta((incomingMeta, peerId) => {
-        setPeersMap((prev) => {
-          const existed = Boolean(prev[peerId]);
-          const prevName = prev[peerId]?.meta.name;
-          if (!existed || (prevName?.startsWith('Friend-') && !incomingMeta.name.startsWith('Friend-'))) {
-            appendSystemMessage(`${incomingMeta.name} joined the call`);
-          }
-          return {
-            ...prev,
-            [peerId]: {
-              peerId,
-              meta: { ...incomingMeta, peerId },
-              cameraStream: prev[peerId]?.cameraStream || null,
-              screenStream: prev[peerId]?.screenStream || null,
-              pingMs: prev[peerId]?.pingMs ?? null,
-              speaking: prev[peerId]?.speaking ?? false,
-            },
-          };
-        });
+        const existing = peersMapRef.current[peerId];
+        const shouldAnnounce =
+          !existing ||
+          (existing.meta.name.startsWith('Friend-') &&
+            !incomingMeta.name.startsWith('Friend-'));
+        if (shouldAnnounce) {
+          appendSystemMessage(`${incomingMeta.name} joined the call`);
+        }
+        setPeersMap((prev) => ({
+          ...prev,
+          [peerId]: {
+            peerId,
+            meta: { ...incomingMeta, peerId },
+            cameraStream: prev[peerId]?.cameraStream || null,
+            screenStream: prev[peerId]?.screenStream || null,
+            pingMs: prev[peerId]?.pingMs ?? null,
+            speaking: prev[peerId]?.speaking ?? false,
+          },
+        }));
       });
 
       room.onPeerStream((stream, peerId, metadata) => {
@@ -456,18 +464,16 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           playUiSound('share');
         }
 
-        // Clean up if remote screen share stops tracks
+        // Clean up if a remote track stops (camera turned off or screen share ended)
         stream.getVideoTracks().forEach((track) => {
           track.addEventListener('ended', () => {
-            if (kind === 'screen') {
-              setPeersMap((prev) => {
-                if (!prev[peerId]) return prev;
-                return {
-                  ...prev,
-                  [peerId]: { ...prev[peerId], screenStream: null },
-                };
-              });
-            }
+            setPeersMap((prev) => {
+              if (!prev[peerId]) return prev;
+              if (kind === 'screen') {
+                return { ...prev, [peerId]: { ...prev[peerId], screenStream: null } };
+              }
+              return { ...prev, [peerId]: { ...prev[peerId], cameraStream: null } };
+            });
           });
         });
 
@@ -570,7 +576,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                 rttCount++;
               }
             }
-            if (stat.type === 'outbound-rtp' && stat.kind === 'video') {
+            if (stat.type === 'outbound-rtp' && (stat.kind || (stat as { mediaType?: string }).mediaType) === 'video') {
               totalBytesSent += stat.bytesSent || 0;
               if (stat.framesPerSecond && stat.framesPerSecond > currentFps) {
                 currentFps = Math.round(stat.framesPerSecond);
@@ -579,7 +585,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                 resolutionStr = `${stat.frameWidth}×${stat.frameHeight}`;
               }
             }
-            if (stat.type === 'inbound-rtp' && stat.kind === 'video') {
+            if (stat.type === 'inbound-rtp' && (stat.kind || (stat as { mediaType?: string }).mediaType) === 'video') {
               totalBytesRecv += stat.bytesReceived || 0;
               totalPacketsLost += Math.max(0, stat.packetsLost || 0);
               totalPackets += (stat.packetsReceived || 0) + Math.max(0, stat.packetsLost || 0);
@@ -673,10 +679,24 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       });
       rawMicCamStreamRef.current = raw;
       const processed = audioPipelineRef.current.processMicStream(raw, audioConfig);
-      localCamStreamRef.current = processed;
-      setLocalCameraStream(processed);
+      // Preserve any existing camera video track so toggling the mic on does
+      // not accidentally drop an already-active camera stream.
+      const existingVideo = localCamStreamRef.current?.getVideoTracks() ?? [];
+      if (existingVideo.length > 0) {
+        const merged = new MediaStream([
+          ...processed.getAudioTracks(),
+          ...existingVideo,
+        ]);
+        roomRef.current?.removeTrack(existingVideo[0], localCamStreamRef.current!);
+        localCamStreamRef.current = merged;
+        setLocalCameraStream(merged);
+        roomRef.current?.addStream(merged, null, { kind: 'camera' });
+      } else {
+        localCamStreamRef.current = processed;
+        setLocalCameraStream(processed);
+        roomRef.current?.addStream(processed, null, { kind: 'camera' });
+      }
       setMicEnabled(true);
-      roomRef.current?.addStream(processed, null, { kind: 'camera' });
       syncWebRTCOptimizations();
     } catch {
       showToast('Microphone unavailable or permission denied by browser.');

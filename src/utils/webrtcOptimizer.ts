@@ -396,10 +396,24 @@ export class StudioAudioPipeline {
  * Synthesizes subtle UI sound cues (join, leave, chat, reaction, screen-share start)
  * using zero external audio files so previews & Vercel builds work 100% offline/instantly.
  */
+let uiAudioCtx: AudioContext | null = null;
+function getSharedAudioCtx(): AudioContext | null {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!uiAudioCtx) uiAudioCtx = new AudioCtx();
+    if (uiAudioCtx.state === 'suspended') uiAudioCtx.resume().catch(() => {});
+    return uiAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
 export function playUiSound(type: 'join' | 'leave' | 'chat' | 'share') {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = getSharedAudioCtx();
+    if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -438,9 +452,6 @@ export function playUiSound(type: 'join' | 'leave' | 'chat' | 'share') {
       osc.start(now);
       osc.stop(now + 0.26);
     }
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 400);
   } catch {
     // Ignore if autoplay blocked prior to interaction
   }
