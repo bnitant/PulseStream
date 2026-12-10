@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Headphones,
+  Gamepad2,
   Lock,
   MessageSquare,
   Mic,
@@ -146,15 +147,17 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
   };
 
   return (
-    <div className="min-h-screen bg-obsidian-950 text-slate-100 flex flex-col justify-between relative overflow-hidden">
-      {/* Subtle ambient background glow */}
-      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[780px] h-[420px] bg-indigo-600/15 blur-[130px] rounded-full" />
-      <div className="pointer-events-none absolute bottom-0 right-0 w-[460px] h-[340px] bg-emerald-500/10 blur-[120px] rounded-full" />
+    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#070914] text-slate-100 font-sans selection:bg-violet-400/30">
+      {/* Aurora backdrop: soft, layered light gives the lobby a warmer, more intentional feel. */}
+      <div className="pointer-events-none absolute -top-52 left-[42%] h-[560px] w-[820px] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[150px]" />
+      <div className="pointer-events-none absolute -bottom-40 -right-24 h-[520px] w-[520px] rounded-full bg-cyan-400/10 blur-[150px]" />
+      <div className="pointer-events-none absolute bottom-1/4 -left-40 h-[340px] w-[340px] rounded-full bg-fuchsia-500/[0.07] blur-[130px]" />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.12]" style={{ backgroundImage: 'linear-gradient(rgba(148,163,184,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.14) 1px, transparent 1px)', backgroundSize: '54px 54px', maskImage: 'linear-gradient(to bottom, black, transparent 80%)' }} />
 
       {/* Top Navigation */}
       <header className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-8 pt-6 pb-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 via-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-violet-500/30 ring-1 ring-white/20">
             <Monitor className="w-5 h-5 text-white" />
           </div>
           <div>
@@ -162,20 +165,20 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
               <span className="font-extrabold text-lg tracking-tight text-white">
                 PulseStream
               </span>
-              <span className="text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                Zero-Lag P2P
+              <span className="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-violet-300/10 text-violet-200 border border-violet-200/15">
+                Call · Share · Play
               </span>
             </div>
             <p className="text-xs text-slate-400 hidden sm:block">
-              Ultra-Low-Latency Group Screen Share, Voice, Video & Chat
+              One room for your people, your call, your games
             </p>
           </div>
         </div>
 
         <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400">
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-800">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Serverless WebRTC · Vercel Ready</span>
+            <ShieldCheck className="w-3.5 h-3.5 text-cyan-300" />
+            <span>Room-based · WebRTC powered</span>
           </span>
         </div>
       </header>
@@ -185,28 +188,25 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
         {/* Left Column: Pitch + Green-Room Device Check */}
         <div className="lg:col-span-6 space-y-6">
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-medium">
-              <Zap className="w-3.5 h-3.5" />
-              <span>Engineered for Smooth Streaming Even on Slow Wi-Fi</span>
+            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200/15 bg-cyan-200/[0.06] px-3 py-1.5 text-xs font-semibold text-cyan-100">
+              <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+              <span>Your group’s new favorite hangout</span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.15]">
-              Share your screen in{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-sky-400 to-emerald-400">
-                butter-smooth HD
-              </span>{' '}
-              while hanging out with friends.
+            <h1 className="max-w-2xl text-4xl font-extrabold leading-[1.08] tracking-[-0.045em] text-white sm:text-5xl xl:text-[3.6rem]">
+              More than a call.
+              <span className="block bg-gradient-to-r from-violet-300 via-sky-200 to-cyan-300 bg-clip-text text-transparent">
+                Make it a night in.
+              </span>
             </h1>
-            <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
-              Watch movies together, stream gameplay at 60 FPS, or study with friends. Switch freely
-              between <strong className="text-slate-200">Voice-Only Call</strong> (saves bandwidth for
-              zero-lag screen sharing!) and <strong className="text-slate-200">Group Video Call</strong>,
-              plus Google-Meet-style live chat and crisp stereo audio.
+            <p className="max-w-xl text-sm leading-relaxed text-slate-300/80 sm:text-base">
+              Share a screen, catch up face-to-face, then jump into trivia, word clues, memory match or a quick round of Tic-Tac-Toe — all without leaving the room.
             </p>
           </div>
 
           {/* Green-Room Camera / Voice Preview Card */}
-          <div className="rounded-2xl bg-obsidian-900/90 border border-slate-800 overflow-hidden shadow-2xl">
-            <div className="relative min-h-[260px] sm:min-h-0 sm:aspect-video bg-obsidian-950 flex items-center justify-center">
+          <div className="group overflow-hidden rounded-[26px] border border-white/[0.1] bg-white/[0.035] p-1 shadow-[0_24px_80px_-34px_rgba(91,67,190,0.55)] backdrop-blur-xl">
+            <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden rounded-[22px] bg-[#080b17] sm:aspect-video sm:min-h-0">
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(139,92,246,0.19),transparent_58%),radial-gradient(ellipse_at_100%_100%,rgba(34,211,238,0.1),transparent_45%)]" />
               {camEnabled && previewStream ? (
                 <video
                   ref={previewVideoRef}
@@ -301,28 +301,19 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
           </div>
 
           {/* Feature Highlights */}
-          <div className="grid grid-cols-3 gap-2.5 text-xs">
-            <div className="p-3 rounded-xl bg-obsidian-900/70 border border-slate-800/80">
-              <Wifi className="w-4 h-4 text-emerald-400 mb-1.5" />
-              <div className="font-semibold text-white">Low-Internet Ready</div>
-              <div className="text-slate-400 text-[11px] mt-0.5">
-                450 kbps saver + auto congestion guard
+          <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+            {[
+              { icon: Wifi, tint: 'text-cyan-300', title: 'Adaptive calls', detail: 'Video settings for your connection' },
+              { icon: Monitor, tint: 'text-violet-300', title: 'Share a screen', detail: 'Present, watch or show your game' },
+              { icon: MessageSquare, tint: 'text-sky-300', title: 'Room chat', detail: 'Messages and reactions in-call' },
+              { icon: Gamepad2, tint: 'text-fuchsia-300', title: 'Play together', detail: 'Trivia, cards, words and more' },
+            ].map((feature) => (
+              <div key={feature.title} className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3 backdrop-blur-md transition hover:border-white/[0.14] hover:bg-white/[0.055]">
+                <feature.icon className={`mb-2 h-4 w-4 ${feature.tint}`} />
+                <div className="font-semibold text-white">{feature.title}</div>
+                <div className="mt-1 text-[11px] leading-relaxed text-slate-400">{feature.detail}</div>
               </div>
-            </div>
-            <div className="p-3 rounded-xl bg-obsidian-900/70 border border-slate-800/80">
-              <Sparkles className="w-4 h-4 text-indigo-400 mb-1.5" />
-              <div className="font-semibold text-white">Stereo Tab Audio</div>
-              <div className="text-slate-400 text-[11px] mt-0.5">
-                Up to 192 kbps audio + AI noise suppression
-              </div>
-            </div>
-            <div className="p-3 rounded-xl bg-obsidian-900/70 border border-slate-800/80">
-              <MessageSquare className="w-4 h-4 text-sky-400 mb-1.5" />
-              <div className="font-semibold text-white">Meet-Style Chat</div>
-              <div className="text-slate-400 text-[11px] mt-0.5">
-                Instant P2P chat, reactions & raise hand
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
@@ -330,7 +321,8 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
         <div className="lg:col-span-6">
           <form
             onSubmit={handleSubmit}
-            className="p-4 sm:p-7 rounded-3xl bg-obsidian-900/95 border border-slate-800 shadow-2xl space-y-5"
+            className="relative space-y-5 overflow-hidden rounded-[28px] border border-white/[0.1] bg-[#101426]/85 p-4 shadow-[0_32px_100px_-40px_rgba(0,0,0,0.8)] backdrop-blur-2xl sm:p-7"
+            style={{ boxShadow: '0 32px 100px -40px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.035)' }}
           >
             <div className="flex items-center justify-between">
               <div>

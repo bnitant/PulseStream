@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Gauge,
+  Gamepad2,
   Hand,
   Headphones,
   LayoutGrid,
@@ -45,6 +46,8 @@ import {
 } from '../utils/webrtcOptimizer';
 import { VideoTile } from './VideoTile';
 import { SidePanel } from './SidePanel';
+import { GameShelf } from './GameShelf';
+import { PartyGameAction, PartyGameState, reducePartyGame } from '../utils/partyGames';
 import { StreamSettingsModal } from './StreamSettingsModal';
 
 interface MeetingRoomProps {
@@ -97,6 +100,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
 
   const [sideTab, setSideTab] = useState<'chat' | 'people' | null>(null);
+  const [gamesOpen, setGamesOpen] = useState<boolean>(false);
+  const [partyGame, setPartyGame] = useState<PartyGameState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [reactionBarOpen, setReactionBarOpen] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
@@ -118,9 +123,11 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   // Mutable refs for event handlers so WebRTC callbacks always see fresh state
   const roomRef = useRef<Room | null>(null);
   const peersMapRef = useRef<Record<string, PeerMediaState>>({});
+  const partyGameRef = useRef<PartyGameState | null>(partyGame);
   const sendMetaRef = useRef<ActionSender<ParticipantMeta> | null>(null);
   const sendChatRef = useRef<ActionSender<ChatMessage> | null>(null);
   const sendReactionRef = useRef<ActionSender<ReactionPayload> | null>(null);
+  const sendPartyGameRef = useRef<ActionSender<PartyGameAction> | null>(null);
 
   const rawMicCamStreamRef = useRef<MediaStream | null>(null);
   const localCamStreamRef = useRef<MediaStream | null>(null);
@@ -171,11 +178,20 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     peersMapRef.current = peersMap;
   }, [peersMap]);
 
+  useEffect(() => {
+    partyGameRef.current = partyGame;
+  }, [partyGame]);
+
   const showToast = useCallback((msg: string) => {
     setToastBanner(msg);
     setTimeout(() => {
       setToastBanner((curr) => (curr === msg ? null : curr));
     }, 3600);
+  }, []);
+
+  const handlePartyGameAction = useCallback((action: PartyGameAction) => {
+    setPartyGame((current) => reducePartyGame(current, action));
+    sendPartyGameRef.current?.(action).catch(() => {});
   }, []);
 
   const appendSystemMessage = useCallback((text: string) => {
@@ -329,10 +345,12 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       const [sendMeta, getMeta] = room.makeAction<ParticipantMeta>('meta');
       const [sendChat, getChat] = room.makeAction<ChatMessage>('chat');
       const [sendReaction, getReaction] = room.makeAction<ReactionPayload>('react');
+      const [sendPartyGame, getPartyGame] = room.makeAction<PartyGameAction>('partygame');
 
       sendMetaRef.current = sendMeta;
       sendChatRef.current = sendChat;
       sendReactionRef.current = sendReaction;
+      sendPartyGameRef.current = sendPartyGame;
 
       appendSystemMessage(
         `Room "${joinConfig.roomCode}" ready — share the room link so friends can join!`
@@ -363,8 +381,11 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           },
         }));
 
-        // Send our metadata & active streams to the newly joined friend
+        // Send our metadata, active streams, and any in-progress game to the new peer.
         sendMeta(localMetaRef.current, peerId).catch(() => {});
+        if (partyGameRef.current) {
+          sendPartyGame({ type: 'game:sync', state: partyGameRef.current }, peerId).catch(() => {});
+        }
 
         if (localCamStreamRef.current) {
           room.addStream(
@@ -498,6 +519,10 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       getReaction((payload) => {
         spawnFloatingReaction(payload.emoji, payload.senderName);
       });
+
+      getPartyGame((action) => {
+        setPartyGame((current) => reducePartyGame(current, action));
+      });
     };
 
     void connect();
@@ -511,6 +536,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       sendMetaRef.current = null;
       sendChatRef.current = null;
       sendReactionRef.current = null;
+      sendPartyGameRef.current = null;
+      setPartyGame(null);
       localScreenStreamRef.current?.getTracks().forEach((t) => t.stop());
       localCamStreamRef.current?.getTracks().forEach((t) => t.stop());
       rawMicCamStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -998,7 +1025,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const activePreset = QUALITY_PRESETS[qualityPreset];
 
   return (
-    <div className="h-screen h-[100dvh] w-full bg-obsidian-950 text-slate-100 flex flex-col overflow-hidden">
+    <div className="aurora-surface h-screen h-[100dvh] w-full bg-[#070914] text-slate-100 flex flex-col overflow-hidden">
       {/* Floating Emoji Reactions Overlay */}
       <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
         {reactions.map((r) => (
@@ -1024,7 +1051,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       )}
 
       {/* TOP BAR */}
-      <header className="h-14 px-3 sm:px-5 border-b border-slate-800/80 bg-obsidian-900/85 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 z-30">
+      <header className="glass-edge h-14 px-3 sm:px-5 border-b border-white/[0.07] bg-[#0d1120]/80 backdrop-blur-2xl flex items-center justify-between gap-2 shrink-0 z-30">
         {/* Left: Brand + Room Code + Copy Invite */}
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shrink-0">
@@ -1342,10 +1369,19 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           localMeta={localMeta}
           peers={peerList}
         />
+        <GameShelf
+          open={gamesOpen}
+          onClose={() => setGamesOpen(false)}
+          state={partyGame}
+          localPeerId={SELF_PEER_ID}
+          localName={joinConfig.displayName}
+          peers={peerList}
+          onAction={handlePartyGameAction}
+        />
       </div>
 
       {/* BOTTOM GOOGLE-MEET STYLE DOCK */}
-      <footer className="call-dock px-2 sm:px-6 py-2 sm:py-0 sm:h-20 border-t border-slate-800/80 bg-obsidian-900/95 backdrop-blur-xl flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-2 shrink-0 z-30">
+      <footer className="call-dock glass-edge px-2 sm:px-6 py-2 sm:py-0 sm:h-20 border-t border-white/[0.08] bg-[#0d1120]/90 backdrop-blur-2xl flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-2 shrink-0 z-30">
         {/* Left: Call Mode Quick Switcher (Voice-Only vs Video Call) */}
         <div className="hidden md:flex items-center gap-2 min-w-[200px]">
           <button
@@ -1488,8 +1524,22 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           </button>
         </div>
 
-        {/* Right: Chat & Friends Drawer Toggles */}
+        {/* Right: Games, Chat & Friends */}
         <div className="flex items-center justify-center sm:justify-end gap-2 w-full sm:w-auto md:min-w-[200px]">
+          <button
+            type="button"
+            onClick={() => setGamesOpen(true)}
+            title="Play games together during the call"
+            aria-label="Open games"
+            className={`relative p-3 rounded-xl border transition flex items-center gap-1.5 text-xs font-semibold ${
+              gamesOpen
+                ? 'bg-violet-600 text-white border-violet-400'
+                : 'bg-slate-800/80 hover:bg-violet-500/20 hover:border-violet-400/40 text-slate-200 border-slate-700'
+            }`}
+          >
+            <Gamepad2 className="w-4 h-4" />
+            <span className="hidden sm:inline">Games</span>
+          </button>
           <button
             type="button"
             onClick={() => {
