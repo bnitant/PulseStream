@@ -160,6 +160,11 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const localMetaRef = useRef<ParticipantMeta>(localMeta);
   localMetaRef.current = localMeta;
 
+  // Ref mirror of onLeaveRoom so the screen-off auto-leave listener can call it
+  // without re-subscribing on every render.
+  const onLeaveRoomRef = useRef(onLeaveRoom);
+  onLeaveRoomRef.current = onLeaveRoom;
+
   // Keep a ref mirror of peers so event handlers can read the latest map
   // without capturing a stale closure (used for join/leave announcements).
   useEffect(() => {
@@ -653,6 +658,44 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
     return () => clearInterval(interval);
   }, [autoLowNetGuard, syncWebRTCOptimizations]);
+
+  // Problem 2: On touch/mobile devices, if the screen is turned off (device
+  // locked or slept), cut the call after a short grace period instead of
+  // holding a dead connection. Desktop tab-switches are unaffected because we
+  // only arm this on coarse-pointer (touch) devices, and we cancel if the
+  // screen comes back within the grace window.
+  useEffect(() => {
+    const isTouch =
+      (window.matchMedia?.('(pointer: coarse)').matches) ||
+      (navigator.maxTouchPoints ?? 0) > 0;
+    if (!isTouch) return;
+    let offTimer: ReturnType<typeof setTimeout> | null = null;
+    const onVisibility = () => {
+      if (document.hidden) {
+        offTimer = setTimeout(() => {
+          onLeaveRoomRef.current();
+        }, 10000);
+      } else if (offTimer) {
+        clearTimeout(offTimer);
+        offTimer = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (offTimer) clearTimeout(offTimer);
+    };
+  }, []);
+
+  // Problem 0: Periodically re-broadcast our presence so peers who missed the
+  // initial join event (flaky relay) still discover us quickly. The getMeta
+  // handler guards against duplicate "joined" announcements.
+  useEffect(() => {
+    const t = setInterval(() => {
+      sendMetaRef.current?.(localMetaRef.current).catch(() => {});
+    }, 6000);
+    return () => clearInterval(t);
+  }, []);
 
   // --- User Controls ---
 

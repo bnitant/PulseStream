@@ -267,11 +267,13 @@ export async function tunePeerConnectionsForLowLag(
         // 3. Camera Video Track — keep ultra-lightweight while someone is screen sharing!
         //    This is a key secret so friend facecams NEVER steal bandwidth from the shared screen!
         else if (camVideoTrack && sender.track.id === camVideoTrack.id) {
-          params.degradationPreference = 'maintain-framerate';
           const isScreenActive = Boolean(screenVideoTrack);
-          params.encodings[0].maxBitrate = isScreenActive ? 220_000 : 550_000;
-          params.encodings[0].maxFramerate = isScreenActive ? 20 : 30;
-          params.encodings[0].scaleResolutionDownBy = isScreenActive ? 1.5 : 1.0;
+          params.degradationPreference = 'balanced';
+          // Best-in-class facecam when nothing else is competing for bandwidth;
+          // stay modest while a screen share is live so the main stream wins.
+          params.encodings[0].maxBitrate = isScreenActive ? 700_000 : 2_500_000;
+          params.encodings[0].maxFramerate = isScreenActive ? 24 : 30;
+          params.encodings[0].scaleResolutionDownBy = isScreenActive ? 1.3 : 1.0;
           await sender.setParameters(params);
         }
 
