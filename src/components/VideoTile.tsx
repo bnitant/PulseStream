@@ -138,8 +138,8 @@ export const VideoTile: React.FC<VideoTileProps> = ({
       ref={containerRef}
       className={`group relative overflow-hidden rounded-2xl border transition-all duration-200 select-none flex items-center justify-center ${
         isScreenShare
-          ? 'bg-black border-indigo-500/35 shadow-2xl shadow-indigo-950/30'
-          : 'bg-obsidian-900 border-slate-800/90 hover:border-slate-700'
+          ? 'bg-[#05070f] border-violet-300/25 shadow-2xl shadow-violet-950/35'
+          : 'bg-[#111629]/85 border-white/[0.08] hover:border-cyan-200/20 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,.035)]'
       } ${
         isSpeaking && !isScreenShare
           ? 'ring-2 ring-emerald-400/90 border-emerald-400/70 shadow-lg shadow-emerald-500/10'

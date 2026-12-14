@@ -54,16 +54,16 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   const quickChips = ['🔥 Crisp stream!', '😂', '🔊 Turn volume up?', '👍 Looks smooth!'];
 
   return (
-    <aside className="absolute inset-0 sm:static w-full sm:w-80 lg:w-96 h-full min-h-0 bg-obsidian-900/95 backdrop-blur-xl border-l border-slate-800/90 flex flex-col shrink-0 z-30">
+    <aside className="absolute inset-0 sm:static w-full sm:w-80 lg:w-96 h-full min-h-0 bg-[#0d1221]/85 backdrop-blur-2xl border-l border-white/[0.08] flex flex-col shrink-0 z-30 shadow-2xl">
       {/* Header Tabs */}
-      <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-800">
-        <div className="flex items-center gap-1 bg-obsidian-950 p-1 rounded-xl border border-slate-800">
+      <div className="flex items-center justify-between px-3.5 py-3 border-b border-white/[0.08]">
+        <div className="flex items-center gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/[0.08]">
           <button
             type="button"
             onClick={() => onSwitchTab('chat')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               activeTab === 'chat'
-                ? 'bg-indigo-600 text-white shadow'
+                ? 'bg-gradient-to-r from-violet-600 to-indigo-500 text-white shadow-lg shadow-violet-900/30'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -75,7 +75,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             onClick={() => onSwitchTab('people')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
               activeTab === 'people'
-                ? 'bg-indigo-600 text-white shadow'
+                ? 'bg-gradient-to-r from-violet-600 to-indigo-500 text-white shadow-lg shadow-violet-900/30'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
