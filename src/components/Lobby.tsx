@@ -149,12 +149,9 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
   };
 
   return (
-    <div ref={spatialField.ref} onPointerMove={spatialField.onPointerMove} onPointerLeave={spatialField.onPointerLeave} className="spatial-viewport relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#070914] text-slate-100 font-sans selection:bg-violet-400/30">
-      {/* Aurora backdrop: soft, layered light gives the lobby a warmer, more intentional feel. */}
-      <div className="pointer-events-none absolute -top-52 left-[42%] h-[560px] w-[820px] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[150px]" />
-      <div className="pointer-events-none absolute -bottom-40 -right-24 h-[520px] w-[520px] rounded-full bg-cyan-400/10 blur-[150px]" />
-      <div className="pointer-events-none absolute bottom-1/4 -left-40 h-[340px] w-[340px] rounded-full bg-fuchsia-500/[0.07] blur-[130px]" />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.12]" style={{ backgroundImage: 'linear-gradient(rgba(148,163,184,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.14) 1px, transparent 1px)', backgroundSize: '54px 54px', maskImage: 'linear-gradient(to bottom, black, transparent 80%)' }} />
+    <div ref={spatialField.ref} onPointerMove={spatialField.onPointerMove} onPointerLeave={spatialField.onPointerLeave} className="spatial-viewport spatial-world relative flex min-h-screen flex-col justify-between overflow-hidden text-slate-100 font-sans selection:bg-violet-400/30">
+      {/* Soft edge vignette keeps the room visible around the floating spatial window. */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(4,7,14,.34)_100%)]" />
 
       {/* Top Navigation */}
       <header data-spatial-depth="18" className="spatial-reactive spatial-glass relative z-10 max-w-6xl w-full mx-auto mt-4 px-4 sm:px-8 pt-4 pb-3 flex items-center justify-between rounded-[24px]">
@@ -186,7 +183,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <main data-spatial-depth="52" className="spatial-reactive spatial-window relative z-10 max-w-7xl w-full mx-auto my-5 px-4 sm:px-7 py-5 sm:py-7 grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-center rounded-[30px]">
         {/* Left Column: Pitch + Green-Room Device Check */}
         <div className="lg:col-span-6 space-y-6">
           <div className="space-y-3">

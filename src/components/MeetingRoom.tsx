@@ -1028,7 +1028,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const activePreset = QUALITY_PRESETS[qualityPreset];
 
   return (
-    <div ref={spatialField.ref} onPointerMove={spatialField.onPointerMove} onPointerLeave={spatialField.onPointerLeave} className="spatial-viewport aurora-surface h-screen h-[100dvh] w-full bg-[#070914] text-slate-100 flex flex-col overflow-hidden">
+    <div ref={spatialField.ref} onPointerMove={spatialField.onPointerMove} onPointerLeave={spatialField.onPointerLeave} className="spatial-viewport spatial-world h-screen h-[100dvh] w-full bg-[#070914] text-slate-100 flex flex-col overflow-hidden">
       {/* Floating Emoji Reactions Overlay */}
       <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
         {reactions.map((r) => (
