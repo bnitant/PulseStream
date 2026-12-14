@@ -136,7 +136,8 @@ export const VideoTile: React.FC<VideoTileProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`group relative overflow-hidden rounded-2xl border transition-all duration-200 select-none flex items-center justify-center ${
+      data-spatial-depth={isScreenShare ? '24' : compact ? '16' : '30'}
+      className={`spatial-reactive group relative overflow-hidden rounded-2xl border transition-all duration-200 select-none flex items-center justify-center ${
         isScreenShare
           ? 'bg-[#05070f] border-violet-300/25 shadow-2xl shadow-violet-950/35'
           : 'bg-[#111629]/85 border-white/[0.08] hover:border-cyan-200/20 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,.035)]'

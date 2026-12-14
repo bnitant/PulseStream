@@ -54,7 +54,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   const quickChips = ['🔥 Crisp stream!', '😂', '🔊 Turn volume up?', '👍 Looks smooth!'];
 
   return (
-    <aside className="absolute inset-0 sm:static w-full sm:w-80 lg:w-96 h-full min-h-0 bg-[#0d1221]/85 backdrop-blur-2xl border-l border-white/[0.08] flex flex-col shrink-0 z-30 shadow-2xl">
+    <aside data-spatial-depth="44" className="spatial-reactive spatial-glass absolute inset-0 sm:static w-full sm:w-80 lg:w-96 h-full min-h-0 flex flex-col shrink-0 z-30 shadow-2xl">
       {/* Header Tabs */}
       <div className="flex items-center justify-between px-3.5 py-3 border-b border-white/[0.08]">
         <div className="flex items-center gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/[0.08]">

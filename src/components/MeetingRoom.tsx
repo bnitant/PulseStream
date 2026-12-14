@@ -49,6 +49,7 @@ import { SidePanel } from './SidePanel';
 import { GameShelf } from './GameShelf';
 import { PartyGameAction, PartyGameState, reducePartyGame } from '../utils/partyGames';
 import { StreamSettingsModal } from './StreamSettingsModal';
+import { useSpatialField } from '../hooks/useSpatialField';
 
 interface MeetingRoomProps {
   joinConfig: JoinConfig;
@@ -108,6 +109,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const [pinnedTargetId, setPinnedTargetId] = useState<string | null>(null);
   const [forceGridLayout, setForceGridLayout] = useState<boolean>(false);
   const [toastBanner, setToastBanner] = useState<string | null>(null);
+
+  const spatialField = useSpatialField<HTMLDivElement>();
 
   const [stats, setStats] = useState<WebRTCStatsSnapshot>({
     rttMs: null,
@@ -1025,7 +1028,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const activePreset = QUALITY_PRESETS[qualityPreset];
 
   return (
-    <div className="aurora-surface h-screen h-[100dvh] w-full bg-[#070914] text-slate-100 flex flex-col overflow-hidden">
+    <div ref={spatialField.ref} onPointerMove={spatialField.onPointerMove} onPointerLeave={spatialField.onPointerLeave} className="spatial-viewport aurora-surface h-screen h-[100dvh] w-full bg-[#070914] text-slate-100 flex flex-col overflow-hidden">
       {/* Floating Emoji Reactions Overlay */}
       <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
         {reactions.map((r) => (
@@ -1051,7 +1054,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       )}
 
       {/* TOP BAR */}
-      <header className="glass-edge h-14 px-3 sm:px-5 border-b border-white/[0.07] bg-[#0d1120]/80 backdrop-blur-2xl flex items-center justify-between gap-2 shrink-0 z-30">
+      <header data-spatial-depth="28" className="spatial-reactive spatial-glass glass-edge h-14 mx-2 mt-2 rounded-2xl px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-30">
         {/* Left: Brand + Room Code + Copy Invite */}
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shrink-0">
@@ -1381,7 +1384,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       </div>
 
       {/* BOTTOM GOOGLE-MEET STYLE DOCK */}
-      <footer className="call-dock glass-edge px-2 sm:px-6 py-2 sm:py-0 sm:h-20 border-t border-white/[0.08] bg-[#0d1120]/90 backdrop-blur-2xl flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-2 shrink-0 z-30">
+      <footer data-spatial-depth="38" className="spatial-reactive spatial-glass glass-edge call-dock mx-2 mb-2 rounded-[24px] px-2 sm:px-6 py-2 sm:py-0 sm:h-20 flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-2 shrink-0 z-30">
         {/* Left: Call Mode Quick Switcher (Voice-Only vs Video Call) */}
         <div className="hidden md:flex items-center gap-2 min-w-[200px]">
           <button

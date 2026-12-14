@@ -53,7 +53,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050710]/75 p-3 backdrop-blur-md sm:p-6">
-      <div role="dialog" aria-modal="true" aria-labelledby="stream-settings-title" className="glass-edge w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-[26px] bg-[#0d1221]/95 border border-white/[0.1] shadow-2xl text-slate-100">
+      <div data-spatial-depth="50" role="dialog" aria-modal="true" aria-labelledby="stream-settings-title" className="spatial-reactive spatial-glass glass-edge w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-[26px] text-slate-100">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#0d1221]/90 backdrop-blur-2xl border-b border-white/[0.08]">
           <div className="flex items-center gap-2.5">

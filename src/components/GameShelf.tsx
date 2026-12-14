@@ -51,7 +51,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({ open, onClose, state, loca
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#050710]/75 p-3 sm:p-6 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Games to play together" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-[28px] border border-violet-300/15 bg-[#0d1221] shadow-[0_30px_100px_-30px_rgba(107,83,255,0.45)]">
+      <section data-spatial-depth="54" className="spatial-reactive spatial-glass relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-[28px]">
         <div className="pointer-events-none absolute -right-20 -top-28 h-64 w-64 rounded-full bg-violet-500/15 blur-[90px]" />
         <header className="relative flex items-center justify-between border-b border-white/[0.08] px-5 py-4 sm:px-7">
           <div className="flex items-center gap-3">

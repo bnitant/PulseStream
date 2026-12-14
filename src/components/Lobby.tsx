@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { SignalingTransport, StreamQualityPreset } from '../types';
 import { generateRoomCode, QUALITY_PRESETS } from '../utils/webrtcOptimizer';
+import { useSpatialField } from '../hooks/useSpatialField';
 
 export interface JoinConfig {
   displayName: string;
@@ -54,6 +55,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [permissionNote, setPermissionNote] = useState<string | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const spatialField = useSpatialField<HTMLDivElement>();
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -147,7 +149,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#070914] text-slate-100 font-sans selection:bg-violet-400/30">
+    <div ref={spatialField.ref} onPointerMove={spatialField.onPointerMove} onPointerLeave={spatialField.onPointerLeave} className="spatial-viewport relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#070914] text-slate-100 font-sans selection:bg-violet-400/30">
       {/* Aurora backdrop: soft, layered light gives the lobby a warmer, more intentional feel. */}
       <div className="pointer-events-none absolute -top-52 left-[42%] h-[560px] w-[820px] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[150px]" />
       <div className="pointer-events-none absolute -bottom-40 -right-24 h-[520px] w-[520px] rounded-full bg-cyan-400/10 blur-[150px]" />
@@ -155,7 +157,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
       <div className="pointer-events-none absolute inset-0 opacity-[0.12]" style={{ backgroundImage: 'linear-gradient(rgba(148,163,184,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.14) 1px, transparent 1px)', backgroundSize: '54px 54px', maskImage: 'linear-gradient(to bottom, black, transparent 80%)' }} />
 
       {/* Top Navigation */}
-      <header className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-8 pt-6 pb-3 flex items-center justify-between">
+      <header data-spatial-depth="18" className="spatial-reactive spatial-glass relative z-10 max-w-6xl w-full mx-auto mt-4 px-4 sm:px-8 pt-4 pb-3 flex items-center justify-between rounded-[24px]">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 via-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-violet-500/30 ring-1 ring-white/20">
             <Monitor className="w-5 h-5 text-white" />
@@ -204,7 +206,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
           </div>
 
           {/* Green-Room Camera / Voice Preview Card */}
-          <div className="group overflow-hidden rounded-[26px] border border-white/[0.1] bg-white/[0.035] p-1 shadow-[0_24px_80px_-34px_rgba(91,67,190,0.55)] backdrop-blur-xl">
+          <div data-spatial-depth="38" className="spatial-reactive spatial-glass group overflow-hidden rounded-[26px] p-1">
             <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden rounded-[22px] bg-[#080b17] sm:aspect-video sm:min-h-0">
               <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(139,92,246,0.19),transparent_58%),radial-gradient(ellipse_at_100%_100%,rgba(34,211,238,0.1),transparent_45%)]" />
               {camEnabled && previewStream ? (
@@ -308,7 +310,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
               { icon: MessageSquare, tint: 'text-sky-300', title: 'Room chat', detail: 'Messages and reactions in-call' },
               { icon: Gamepad2, tint: 'text-fuchsia-300', title: 'Play together', detail: 'Trivia, cards, words and more' },
             ].map((feature) => (
-              <div key={feature.title} className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3 backdrop-blur-md transition hover:border-white/[0.14] hover:bg-white/[0.055]">
+              <div key={feature.title} data-spatial-depth="18" className="spatial-reactive spatial-glass rounded-2xl p-3">
                 <feature.icon className={`mb-2 h-4 w-4 ${feature.tint}`} />
                 <div className="font-semibold text-white">{feature.title}</div>
                 <div className="mt-1 text-[11px] leading-relaxed text-slate-400">{feature.detail}</div>
@@ -321,8 +323,8 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
         <div className="lg:col-span-6">
           <form
             onSubmit={handleSubmit}
-            className="relative space-y-5 overflow-hidden rounded-[28px] border border-white/[0.1] bg-[#101426]/85 p-4 shadow-[0_32px_100px_-40px_rgba(0,0,0,0.8)] backdrop-blur-2xl sm:p-7"
-            style={{ boxShadow: '0 32px 100px -40px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.035)' }}
+            data-spatial-depth="36"
+            className="spatial-reactive spatial-glass relative space-y-5 overflow-hidden rounded-[28px] p-4 sm:p-7"
           >
             <div className="flex items-center justify-between">
               <div>
