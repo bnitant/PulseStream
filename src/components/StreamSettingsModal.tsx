@@ -57,7 +57,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#0d1221]/90 backdrop-blur-2xl border-b border-white/[0.08]">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400">
+            <div className="p-2 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400">
               <Sliders className="w-4 h-4" />
             </div>
             <div>
@@ -84,7 +84,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="p-3 rounded-xl bg-obsidian-950 border border-slate-800">
               <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Activity className="w-3 h-3 text-emerald-400" />
+                <Activity className="w-3 h-3 text-sky-400" />
                 <span>Latency (RTT)</span>
               </div>
               <div className="text-base font-mono font-bold text-white mt-1">
@@ -93,7 +93,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
             </div>
             <div className="p-3 rounded-xl bg-obsidian-950 border border-slate-800">
               <div className="text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Gauge className="w-3 h-3 text-indigo-400" />
+                <Gauge className="w-3 h-3 text-blue-400" />
                 <span>Screen Bitrate</span>
               </div>
               <div className="text-base font-mono font-bold text-white mt-1">
@@ -130,10 +130,10 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-indigo-400" />
+                <Zap className="w-3.5 h-3.5 text-blue-400" />
                 <span>Screen Share Quality & Bandwidth Profile</span>
               </label>
-              <span className="text-[11px] text-emerald-400 font-medium">
+              <span className="text-[11px] text-sky-400 font-medium">
                 Applies live without restarting share
               </span>
             </div>
@@ -148,7 +148,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                     onClick={() => onChangeQualityPreset(preset.id)}
                     className={`text-left p-3.5 rounded-xl border transition ${
                       selected
-                        ? 'bg-indigo-600/20 border-indigo-500 shadow-md shadow-indigo-950/50'
+                        ? 'bg-blue-600/20 border-blue-500 shadow-md shadow-blue-950/50'
                         : 'bg-obsidian-950/70 border-slate-800 hover:border-slate-700'
                     }`}
                   >
@@ -157,7 +157,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                       <span
                         className={`text-[10px] font-mono px-2 py-0.5 rounded-md ${
                           selected
-                            ? 'bg-indigo-500 text-white'
+                            ? 'bg-blue-500 text-white'
                             : 'bg-slate-800 text-slate-300'
                         }`}
                       >
@@ -221,7 +221,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                    <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+                    <Wifi className="w-3.5 h-3.5 text-sky-400" />
                     <span>Low-Internet Anti-Lag Guard</span>
                   </span>
                   <button
@@ -230,7 +230,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                     aria-checked={autoLowNetGuard}
                     onClick={() => onToggleAutoLowNetGuard(!autoLowNetGuard)}
                     className={`w-11 h-6 rounded-full transition p-0.5 ${
-                      autoLowNetGuard ? 'bg-emerald-500' : 'bg-slate-700'
+                      autoLowNetGuard ? 'bg-sky-500' : 'bg-slate-700'
                     }`}
                   >
                     <div
@@ -251,7 +251,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                 className={`px-3 py-2 rounded-lg text-xs font-medium border ${
                   stats.adaptiveStepDown
                     ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : 'bg-sky-500/10 border-sky-500/30 text-sky-300'
                 }`}
               >
                 {stats.adaptiveStepDown
@@ -265,7 +265,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
           <div className="p-4 rounded-xl bg-obsidian-950 border border-slate-800 space-y-4">
             <div className="flex items-center justify-between">
               <div className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Headphones className="w-3.5 h-3.5 text-indigo-400" />
+                <Headphones className="w-3.5 h-3.5 text-blue-400" />
                 <span>Crystal-Clear Voice & Hi-Fi Stereo Audio</span>
               </div>
             </div>
@@ -285,7 +285,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                       noiseSuppression: e.target.checked,
                     })
                   }
-                  className="w-4 h-4 accent-indigo-500"
+                  className="w-4 h-4 accent-blue-500"
                 />
               </label>
 
@@ -303,13 +303,13 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                       echoCancellation: e.target.checked,
                     })
                   }
-                  className="w-4 h-4 accent-indigo-500"
+                  className="w-4 h-4 accent-blue-500"
                 />
               </label>
 
               <label className="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 cursor-pointer">
                 <div className="flex items-center gap-2">
-                  <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <Mic className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   <div>
                     <div className="text-xs font-semibold text-white">Studio Vocal Presence EQ</div>
                     <div className="text-[11px] text-slate-400">85Hz rumble cut + vocal compressor</div>
@@ -324,7 +324,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                       voiceClarityFilter: e.target.checked,
                     })
                   }
-                  className="w-4 h-4 accent-indigo-500"
+                  className="w-4 h-4 accent-blue-500"
                 />
               </label>
 
@@ -345,7 +345,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                       musicHiFiMode: e.target.checked,
                     })
                   }
-                  className="w-4 h-4 accent-indigo-500"
+                  className="w-4 h-4 accent-blue-500"
                 />
               </label>
             </div>
@@ -354,7 +354,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
             <div className="pt-1">
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="text-slate-300 font-medium">Microphone Input Boost</span>
-                <span className="font-mono text-indigo-300">
+                <span className="font-mono text-blue-300">
                   {Math.round(audioConfig.micGain * 100)}%
                 </span>
               </div>
@@ -370,7 +370,7 @@ export const StreamSettingsModal: React.FC<StreamSettingsModalProps> = ({
                     micGain: parseFloat(e.target.value),
                   })
                 }
-                className="w-full accent-indigo-500 cursor-pointer"
+                className="w-full accent-blue-500 cursor-pointer"
               />
             </div>
           </div>

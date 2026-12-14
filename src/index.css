@@ -7,8 +7,8 @@
     color-scheme: dark;
     --ps-bg: #070914;
     --ps-panel: #101426;
-    --ps-violet: #8b7cff;
-    --ps-cyan: #67e8f9;
+    --ps-blue: #9aa9bd;
+    --ps-sky: #d3dbe5;
   }
 
   html, body, #root {
@@ -27,15 +27,15 @@
   }
 }
 
-/* Fine-grain glow used by the refreshed call-room surfaces. */
+/* Restrained cool reflections; no saturated accent glow. */
 .aurora-surface {
   background-image:
-    radial-gradient(ellipse at 16% 0%, rgba(124, 92, 255, 0.13), transparent 38%),
-    radial-gradient(ellipse at 100% 100%, rgba(34, 211, 238, 0.07), transparent 42%);
+    radial-gradient(ellipse at 16% 0%, rgba(190, 202, 220, 0.08), transparent 38%),
+    radial-gradient(ellipse at 100% 100%, rgba(145, 160, 180, 0.06), transparent 42%);
 }
 
 .glass-edge {
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 18px 55px -32px rgba(95,73,201,.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 18px 55px -32px rgba(120,135,155,.22);
 }
 
 /* Ambient room backdrop grounds the floating interface, like the reference reel. */
@@ -51,7 +51,7 @@
   border: 1px solid rgba(242,246,255,.23);
   backdrop-filter: blur(24px) saturate(145%);
   -webkit-backdrop-filter: blur(24px) saturate(145%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.24), inset 0 0 0 1px rgba(255,255,255,.035), 0 38px 120px -48px rgba(0,0,0,.8), 0 12px 50px -32px rgba(169,190,255,.25);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.24), inset 0 0 0 1px rgba(255,255,255,.035), 0 38px 120px -48px rgba(0,0,0,.8), 0 12px 50px -32px rgba(196,205,218,.12);
 }
 
 /* visionOS-inspired Spatial UI: translucent material, edge reflections, and real CSS depth. */
@@ -68,7 +68,7 @@
   border: 1px solid rgba(235,242,255,.17);
   backdrop-filter: blur(30px) saturate(155%);
   -webkit-backdrop-filter: blur(30px) saturate(155%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.17), inset 0 0 0 1px rgba(255,255,255,.025), 0 28px 80px -42px rgba(0,0,0,.9), 0 12px 38px -28px rgba(124,92,255,.38);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.17), inset 0 0 0 1px rgba(255,255,255,.025), 0 28px 80px -42px rgba(0,0,0,.9), 0 12px 38px -28px rgba(178,190,208,.14);
 }
 
 .spatial-glass::before {

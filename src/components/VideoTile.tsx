@@ -139,11 +139,11 @@ export const VideoTile: React.FC<VideoTileProps> = ({
       data-spatial-depth={isScreenShare ? '24' : compact ? '16' : '30'}
       className={`spatial-reactive group relative overflow-hidden rounded-2xl border transition-all duration-200 select-none flex items-center justify-center ${
         isScreenShare
-          ? 'bg-[#05070f] border-violet-300/25 shadow-2xl shadow-violet-950/35'
-          : 'bg-[#111629]/85 border-white/[0.08] hover:border-cyan-200/20 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,.035)]'
+          ? 'bg-[#05070f] border-blue-300/25 shadow-2xl shadow-blue-950/35'
+          : 'bg-[#111629]/85 border-white/[0.08] hover:border-sky-200/20 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,.035)]'
       } ${
         isSpeaking && !isScreenShare
-          ? 'ring-2 ring-emerald-400/90 border-emerald-400/70 shadow-lg shadow-emerald-500/10'
+          ? 'ring-2 ring-sky-400/90 border-sky-400/70 shadow-lg shadow-sky-500/10'
           : ''
       } w-full h-full`}
     >
@@ -195,13 +195,13 @@ export const VideoTile: React.FC<VideoTileProps> = ({
       {/* Top Left Badges: Screen Share / Raised Hand / Quality */}
       <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5 z-20">
         {isScreenShare && (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-600/90 text-white backdrop-blur-md shadow-md">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-600/90 text-white backdrop-blur-md shadow-md">
             <Monitor className="w-3.5 h-3.5" />
             <span>LIVE SCREEN</span>
           </span>
         )}
         {badgeText && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-slate-950/80 text-emerald-300 border border-emerald-500/30 backdrop-blur-md">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-slate-950/80 text-sky-300 border border-sky-500/30 backdrop-blur-md">
             {badgeText}
           </span>
         )}
@@ -226,7 +226,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
               {mutedLocally || localVolume === 0 ? (
                 <VolumeX className="w-3.5 h-3.5 text-rose-400" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                <Volume2 className="w-3.5 h-3.5 text-sky-400" />
               )}
             </button>
             {!compact && (
@@ -242,7 +242,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
                   if (val > 0 && mutedLocally) setMutedLocally(false);
                 }}
                 aria-label="Stream volume"
-                className="w-14 accent-indigo-500 cursor-pointer h-1"
+                className="w-14 accent-blue-500 cursor-pointer h-1"
               />
             )}
           </div>
@@ -255,7 +255,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
             title={isPinned ? 'Unpin from stage' : 'Pin to main stage'}
             className={`p-1.5 rounded-full backdrop-blur-md border transition ${
               isPinned
-                ? 'bg-indigo-600 text-white border-indigo-400'
+                ? 'bg-blue-600 text-white border-blue-400'
                 : 'bg-slate-950/80 text-slate-200 border-slate-700/70 hover:bg-slate-800'
             }`}
           >
@@ -294,7 +294,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
               className={`flex items-center justify-center w-4 h-4 rounded-full ${
                 micEnabled
                   ? isSpeaking
-                    ? 'bg-emerald-500/25 text-emerald-400'
+                    ? 'bg-sky-500/25 text-sky-400'
                     : 'bg-slate-800 text-slate-300'
                   : 'bg-rose-500/25 text-rose-400'
               }`}
@@ -316,7 +316,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
           <div
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/80 backdrop-blur-md border border-white/10 text-[10px] font-mono ${
               pingMs < 80
-                ? 'text-emerald-400'
+                ? 'text-sky-400'
                 : pingMs < 180
                 ? 'text-amber-400'
                 : 'text-rose-400'
