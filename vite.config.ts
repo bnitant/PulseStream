@@ -10,6 +10,7 @@ export default defineConfig({
           react: ['react', 'react-dom'],
           webrtc: ['trystero/nostr', 'trystero/mqtt', 'trystero/torrent'],
           icons: ['lucide-react'],
+          three: ['three'],
         },
       },
     },

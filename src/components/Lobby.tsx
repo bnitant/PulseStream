@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Headphones,
   Gamepad2,
+  Home,
   Lock,
   MessageSquare,
   Mic,
@@ -37,9 +38,10 @@ interface LobbyProps {
   initialRoomCode: string;
   initialTransport: SignalingTransport;
   onJoin: (config: JoinConfig) => void;
+  onOpenHouseTour: () => void;
 }
 
-export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport, onJoin }) => {
+export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport, onJoin, onOpenHouseTour }) => {
   const [displayName, setDisplayName] = useState<string>(() => {
     return localStorage.getItem('pulsestream_name') || '';
   });
@@ -179,7 +181,10 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
             <a href="#preview" className="rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-white/[0.07] hover:text-white">Preview</a>
             <a href="#room-setup" className="rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-white/[0.07] hover:text-white">Room</a>
           </nav>
-          <div className="hidden items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[10px] text-slate-300 sm:flex"><ShieldCheck className="h-3.5 w-3.5 text-slate-300" /> WebRTC room</div>
+          <div className="flex items-center gap-2">
+            <div className="hidden items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[10px] text-slate-300 xl:flex"><ShieldCheck className="h-3.5 w-3.5 text-slate-300" /> WebRTC room</div>
+            <button type="button" onClick={onOpenHouseTour} className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.1] px-3 py-2 text-[10px] font-bold text-white shadow-inner transition hover:bg-white/[0.16] sm:text-[11px]"><Home className="h-3.5 w-3.5"/><span>3D House Tour</span></button>
+          </div>
         </div>
 
         {/* Spatial navigation rail, as in the reference dashboard */}
