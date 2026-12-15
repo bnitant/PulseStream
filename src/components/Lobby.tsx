@@ -153,39 +153,10 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
       {/* Soft edge vignette keeps the room visible around the floating spatial window. */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(4,7,14,.34)_100%)]" />
 
-      {/* Top Navigation */}
-      <header data-spatial-depth="18" className="spatial-reactive spatial-glass relative z-10 max-w-6xl w-full mx-auto mt-4 px-4 sm:px-8 pt-4 pb-3 flex items-center justify-between rounded-[24px]">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-slate-200 via-slate-400 to-slate-600 flex items-center justify-center shadow-lg shadow-black/25 ring-1 ring-white/25">
-              <Monitor className="w-5 h-5 text-slate-950" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-lg tracking-tight text-white">
-                PulseStream
-              </span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-slate-200 border border-white/15">
-                Call · Share · Play
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 hidden sm:block">
-              One room for your people, your call, your games
-            </p>
-          </div>
-        </div>
-
-        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-800">
-            <ShieldCheck className="w-3.5 h-3.5 text-sky-300" />
-            <span>Room-based · WebRTC powered</span>
-          </span>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main data-spatial-depth="52" className="spatial-reactive spatial-window relative z-10 max-w-7xl w-full mx-auto my-5 px-4 sm:px-7 py-5 sm:py-7 grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-center rounded-[30px]">
+      {/* Main floating dashboard window */}
+      <main data-spatial-depth="52" className="spatial-reactive spatial-window relative z-10 max-w-5xl w-[calc(100%-24px)] mx-auto my-auto px-4 sm:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 xl:gap-5 items-center rounded-[30px]">
         {/* Floating desktop-window chrome, matching the spatial dashboard reference. */}
-        <div className="col-span-full -mx-4 -mt-5 flex h-12 items-center gap-3 border-b border-white/[0.12] px-4 sm:-mx-7 sm:-mt-7 sm:px-6">
+        <div className="col-span-full -mx-4 -mt-4 flex h-11 items-center gap-3 border-b border-white/[0.12] px-4 sm:-mx-6 sm:-mt-5 sm:px-6">
           <div className="flex items-center gap-1.5" aria-hidden="true">
             <span className="h-2.5 w-2.5 rounded-full border border-white/30 bg-white/45" />
             <span className="h-2.5 w-2.5 rounded-full border border-white/25 bg-white/25" />
@@ -197,26 +168,50 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
           <span className="hidden min-w-[54px] text-right text-[10px] font-medium text-slate-400 sm:block">ROOM UI</span>
         </div>
 
-        {/* Left Column: Pitch + Device Preview */}
-        <div className="lg:col-span-6 space-y-6">
+        {/* App chrome inside the spatial window */}
+        <div className="col-span-full flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/[0.1] text-xs font-black text-white">P</div>
+            <div><div className="text-sm font-bold text-white">PulseStream</div><div className="text-[10px] text-slate-400">Spatial call room</div></div>
+          </div>
+          <nav className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-black/15 p-1 text-[11px]">
+            <a href="#overview" className="rounded-lg bg-white/[0.12] px-3 py-1.5 font-semibold text-white">Overview</a>
+            <a href="#preview" className="rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-white/[0.07] hover:text-white">Preview</a>
+            <a href="#room-setup" className="rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-white/[0.07] hover:text-white">Room</a>
+          </nav>
+          <div className="hidden items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[10px] text-slate-300 sm:flex"><ShieldCheck className="h-3.5 w-3.5 text-slate-300" /> WebRTC room</div>
+        </div>
+
+        {/* Spatial navigation rail, as in the reference dashboard */}
+        <aside className="hidden lg:flex lg:col-span-1 flex-col items-center gap-2 border-r border-white/[0.08] pr-3 pt-2">
+          <a href="#overview" aria-label="Overview" title="Overview" className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.11] text-white"><Monitor className="h-4 w-4" /></a>
+          <a href="#preview" aria-label="Video preview" title="Video preview" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/[0.08] hover:text-white"><Video className="h-4 w-4" /></a>
+          <a href="#room-setup" aria-label="Room setup" title="Room setup" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/[0.08] hover:text-white"><Users className="h-4 w-4" /></a>
+          <a href="#games" aria-label="Games" title="Games" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/[0.08] hover:text-white"><Gamepad2 className="h-4 w-4" /></a>
+          <div className="my-1 h-px w-5 bg-white/10" />
+          <div className="mt-auto mb-2 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/20 text-[10px] text-slate-300">{displayName.trim().slice(0, 1).toUpperCase() || '•'}</div>
+        </aside>
+
+        {/* Main preview column */}
+        <div id="overview" className="lg:col-span-5 space-y-4">
           <div className="space-y-3">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-semibold text-slate-100">
               <Sparkles className="h-3.5 w-3.5 text-slate-200" />
-              <span>Your group’s new favorite hangout</span>
+              <span>CALL · SHARE · PLAY</span>
             </div>
             <h1 className="max-w-2xl text-4xl font-extrabold leading-[1.08] tracking-[-0.045em] text-white sm:text-5xl xl:text-[3.6rem]">
-              More than a call.
+              Room
               <span className="block bg-gradient-to-r from-slate-100 via-slate-200 to-slate-300 bg-clip-text text-transparent">
-                Make it a night in.
+                Overview
               </span>
             </h1>
             <p className="max-w-xl text-sm leading-relaxed text-slate-300/80 sm:text-base">
-              Share a screen, catch up face-to-face, then jump into trivia, word clues, memory match or a quick round of Tic-Tac-Toe — all without leaving the room.
+              Start a voice or video room, invite your friends, then share a screen or play a quick game together.
             </p>
           </div>
 
           {/* Spatial Call Preview Card */}
-          <div data-spatial-depth="38" className="spatial-reactive spatial-glass group overflow-hidden rounded-[26px] p-1">
+          <div id="preview" data-spatial-depth="38" className="spatial-reactive spatial-glass group overflow-hidden rounded-[26px] p-1">
             <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden rounded-[22px] bg-[#080b17] sm:aspect-video sm:min-h-0">
               <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(220,228,238,0.09),transparent_58%),linear-gradient(145deg,rgba(8,12,20,0.16),transparent_65%)]" />
               {camEnabled && previewStream ? (
@@ -313,7 +308,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
           </div>
 
           {/* Feature Highlights */}
-          <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+          <div id="games" className="grid grid-cols-2 gap-2 text-xs">
             {[
               { icon: Wifi, tint: 'text-sky-300', title: 'Adaptive calls', detail: 'Video settings for your connection' },
               { icon: Monitor, tint: 'text-blue-300', title: 'Share a screen', detail: 'Present, watch or show your game' },
@@ -332,6 +327,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
         {/* Right Column: Create / Join Room Form */}
         <div className="lg:col-span-6">
           <form
+            id="room-setup"
             onSubmit={handleSubmit}
             data-spatial-depth="36"
             className="spatial-reactive spatial-glass relative space-y-5 overflow-hidden rounded-[28px] p-4 sm:p-7"
@@ -469,11 +465,6 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-8 py-4 text-center sm:flex sm:items-center sm:justify-between text-xs text-slate-500 border-t border-slate-900">
-        <span>PulseStream — Direct Peer-to-Peer WebRTC Media & DataChannels</span>
-        <span>Works on Chrome, Edge, Brave, Firefox & Safari · Zero Backend Required</span>
-      </footer>
     </div>
   );
 };

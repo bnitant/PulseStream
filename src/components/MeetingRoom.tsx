@@ -1172,7 +1172,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       </header>
 
       {/* MIDDLE STAGE + OPTIONAL RIGHT SIDEBAR */}
-      <div className="relative flex-1 flex min-h-0 overflow-hidden">
+      <div className="spatial-window relative mx-2 my-2 flex min-h-0 flex-1 overflow-hidden rounded-[28px] border border-white/20">
         <main className="flex-1 min-w-0 p-2.5 sm:p-4 flex flex-col lg:flex-row gap-3 min-h-0 overflow-hidden">
           {spotlightItem ? (
             <>
