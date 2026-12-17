@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Headphones,
   Gamepad2,
@@ -39,9 +40,10 @@ interface LobbyProps {
   initialTransport: SignalingTransport;
   onJoin: (config: JoinConfig) => void;
   onOpenHouseTour: () => void;
+  onBackHome: () => void;
 }
 
-export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport, onJoin, onOpenHouseTour }) => {
+export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport, onJoin, onOpenHouseTour, onBackHome }) => {
   const [displayName, setDisplayName] = useState<string>(() => {
     return localStorage.getItem('pulsestream_name') || '';
   });
@@ -176,6 +178,7 @@ export const Lobby: React.FC<LobbyProps> = ({ initialRoomCode, initialTransport,
             <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/[0.1] text-xs font-black text-white">P</div>
             <div><div className="text-sm font-bold text-white">PulseStream</div><div className="text-[10px] text-slate-400">Spatial call room</div></div>
           </div>
+          <button type="button" onClick={onBackHome} className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[.07] px-3 py-2 text-[10px] font-semibold text-white/85 transition hover:bg-white/[.14]"><ArrowLeft className="h-3.5 w-3.5"/>Home</button>
           <nav className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-black/15 p-1 text-[11px]">
             <a href="#overview" className="rounded-lg bg-white/[0.12] px-3 py-1.5 font-semibold text-white">Overview</a>
             <a href="#preview" className="rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-white/[0.07] hover:text-white">Preview</a>

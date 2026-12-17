@@ -169,3 +169,129 @@
     padding: 0.5rem;
   }
 }
+
+
+/* Courtyard House tour interface styles (integrated from the 3Dhouse app). */
+.experience-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.reveal {
+  animation: reveal 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.loading-bar {
+  animation: loading 1.5s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+@keyframes loading {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+  .loading-bar {
+    animation-duration: 2.6s;
+  }
+}
+
+/* Soft, editorial paper feel for plan sheets on smaller screens */
+@media (max-width: 640px) {
+  table {
+    font-size: 11px;
+  }
+}
+
+/* ---- Scene dock: brass-on-espresso controls drawn in the house's palette ---- */
+.dock-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #b9955c rgba(255, 255, 255, 0.07);
+}
+.dock-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+.dock-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 99px;
+}
+.dock-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(#e0bd82, #a97f43);
+  border-radius: 99px;
+}
+.dock-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(#f2d9a6, #c1934f);
+}
+
+.lux-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+.lux-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #e5c489 var(--pct, 50%), rgba(255, 255, 255, 0.14) var(--pct, 50%));
+}
+.lux-range::-moz-range-track {
+  height: 4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #e5c489 var(--pct, 50%), rgba(255, 255, 255, 0.14) var(--pct, 50%));
+}
+.lux-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border-radius: 99px;
+  background: radial-gradient(circle at 35% 30%, #fff3d6, #c69a52);
+  border: 1px solid rgba(28, 22, 17, 0.6);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease;
+}
+.lux-range::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 99px;
+  background: radial-gradient(circle at 35% 30%, #fff3d6, #c69a52);
+  border: 1px solid rgba(28, 22, 17, 0.6);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+}
+.lux-range:hover::-webkit-slider-thumb,
+.lux-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+.lux-range:focus-visible {
+  outline: 2px solid #c8a76d;
+  outline-offset: 4px;
+  border-radius: 99px;
+}

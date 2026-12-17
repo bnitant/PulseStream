@@ -46,3 +46,25 @@ npm install
 npm run dev
 ```
 "# PulseStream" 
+
+## Home hub and Vercel deployment
+
+The root route (`/`) is the three-choice home hub:
+
+1. **Tap star to open** → `/love.html`, the supplied personal surprise page. Its `teenage dream.mpeg` soundtrack is served from `/teenage%20dream.mpeg` so it works on the deployed site without an external media host.
+2. **PulseStream** → the existing voice/video room lobby. Existing deep links with `?room=...` continue to open the lobby.
+3. **3D House** → the integrated Courtyard House interactive first-person experience. Its floor-plan sheets and 3D scene are in `src/house3d` and `src/tour`.
+
+### Local check
+
+```sh
+npm ci
+npm run dev
+npm run build
+```
+
+### Vercel
+
+Import the `bnitant/PulseStream` repository in Vercel and use the Vite defaults (build command `npm run build`, output directory `dist`). No secrets or environment variables are required. Static assets in `public/`—including the supplied MPEG audio and locally bundled models—are copied into `dist/` as part of the build. The existing `vercel.json` configures the Vite build and SPA fallback.
+
+House-scene source was integrated from `bnitant/3Dhouse`; Poly Haven furniture assets in `public/models/polyhaven/` retain their CC0 attribution file.

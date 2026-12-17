@@ -1,0 +1,258 @@
+import * as THREE from "three";
+
+/** One foot, in metres. Everything in the 3D world is metric. */
+export const S = 0.3048;
+export const f = (feet: number) => feet * S;
+
+/** Section origin of the supplied 60' × 90' plot: x = 30', y = 45'. */
+export const sx = (siteFeetX: number) => (siteFeetX - 30) * S;
+export const sz = (siteFeetY: number) => (siteFeetY - 45) * S;
+
+/** House-local plan coordinates (0–40' east, 0–44' south) to world x/z. */
+export const hx = (localFeetX: number) => (localFeetX - 20) * S;
+export const hz = (localFeetY: number) => (localFeetY - 39) * S;
+
+/** Finished floor levels. */
+export const GY = 0.15;
+export const FH = 3.15;
+export const F1 = GY + FH;
+export const F2 = F1 + FH;
+export const WALL_H = 3.0;
+export const EXT_T = 0.3;
+export const INT_T = 0.18;
+export const ROOF_TOP = F2 + 3.05;
+
+/** The stair core shares the plan's 8' × 12' Foyer/Stairs bay. */
+export const STAIR = {
+  x0: 0.64,
+  x1: 1.7,
+  zTop: -3.95, // north end of the flight; 0.53 m landing to the wall at hz(24)
+  zBot: -1.28, // south end of the flight, clear of the y = 36' wall
+  risers: 18,
+  treads: 17,
+  width: 1.06,
+  xL: -0.5, // west edge of the gallery strip
+  xR: 1.7,
+};
+
+export const HOUSE = {
+  x0: hx(0),
+  x1: hx(40),
+  z0: hz(0),
+  z1: hz(44),
+  xc: hx(20),
+  zc: hz(22),
+};
+
+export const DOOR_H = 2.4;
+export const MAIN_DOOR_H = 2.72;
+export const ARCH_H = 2.72;
+export const PLAYER_RADIUS = 0.23;
+export const EYE = 1.64;
+export const STEP_UP = 0.34;
+export const STEP_DOWN = 0.46;
+
+export interface Collider {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  minY: number;
+  maxY: number;
+  tag?: string;
+}
+
+export interface FloorRect {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  y: number;
+  kind?: "ground" | "first" | "terrace" | "outer";
+}
+
+export interface Ramps {
+  x0: number;
+  x1: number;
+  zTop: number;
+  zBot: number;
+}
+
+/**
+ * Shared collision + support registry. The builder pushes every solid box here,
+ * so the walker can never walk through a wall, sofa, car or plant.
+ */
+export class CollisionWorld {
+  boxes: Collider[] = [];
+  floors: FloorRect[] = [];
+  ramps: Ramps[] = [];
+
+  box(
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+    minY: number,
+    maxY: number,
+    tag = "",
+  ) {
+    if (maxX - minX < 0.005 || maxZ - minZ < 0.005 || maxY - minY < 0.005) return;
+    this.boxes.push({ minX, maxX, minZ, maxZ, minY, maxY, tag });
+  }
+
+  boxFromObject(obj: THREE.Object3D, pad = 0, tag = "") {
+    obj.updateWorldMatrix(true, true);
+    const b = new THREE.Box3().setFromObject(obj);
+    this.box(
+      b.min.x - pad,
+      b.max.x + pad,
+      b.min.z - pad,
+      b.max.z + pad,
+      b.min.y,
+      b.max.y,
+      tag,
+    );
+  }
+
+  floor(minX: number, maxX: number, minZ: number, maxZ: number, y: number, kind?: FloorRect["kind"]) {
+    this.floors.push({ minX, maxX, minZ, maxZ, y, kind });
+  }
+
+  addRamp(): Ramps {
+    const r = { x0: STAIR.x0 - 0.02, x1: STAIR.x1 + 0.02, zTop: STAIR.zTop, zBot: STAIR.zBot };
+    this.ramps.push(r);
+    return r;
+  }
+
+  private inStairHole(x: number, z: number) {
+    return x > STAIR.x0 - 0.035 && x < STAIR.x1 + 0.035 && z > STAIR.zTop + 0.001 && z < STAIR.zBot - 0.001;
+  }
+
+  /**
+   * Support height at a point, allowing stair-like steps less than STEP_UP.
+   * Choosing the highest feasible surface means you automatically climb ramps
+   * when walking toward them and never teleport up to a first-floor slab.
+   */
+  supportAt(x: number, z: number, feetY: number): number | null {
+    if (x < -55 || x > 55 || z < -35 || z > 68) return null;
+    let best = -Infinity;
+    let found = false;
+    const stair = this.inStairHole(x, z);
+
+    const consider = (h: number) => {
+      if (h > feetY + STEP_UP) return;
+      if (h > best) {
+        best = h;
+        found = true;
+      }
+    };
+
+    for (const fl of this.floors) {
+      if (x < fl.minX || x > fl.maxX || z < fl.minZ || z > fl.maxZ) continue;
+      if (stair && Math.abs(fl.y - GY) < 0.02) continue;
+      if (stair && Math.abs(fl.y - F2) < 0.02) continue;
+      consider(fl.y);
+    }
+    for (const r of this.ramps) {
+      if (x < r.x0 || x > r.x1 || z > r.zBot || z < r.zTop) continue;
+      const t = Math.max(0, Math.min(1, (r.zBot - z) / (r.zBot - r.zTop)));
+      consider(GY + t * FH);
+      consider(F1 + t * FH);
+    }
+    if (!found) return null;
+    if (feetY - best > STEP_DOWN) return null;
+    return best;
+  }
+
+  /** Whether a walker cylinder can stand at x/z for the current feet height. */
+  blocked(x: number, z: number, feetY: number, radius = PLAYER_RADIUS): boolean {
+    const low = feetY + 0.42;
+    const high = feetY + 1.74;
+    for (const b of this.boxes) {
+      if (high <= b.minY + 0.02 || low >= b.maxY - 0.02) continue;
+      const nx = Math.max(b.minX, Math.min(x, b.maxX));
+      const nz = Math.max(b.minZ, Math.min(z, b.maxZ));
+      const dx = x - nx;
+      const dz = z - nz;
+      if (dx * dx + dz * dz < radius * radius) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Try a horizontal step with axis-separated sliding. Returns the valid
+   * position + new support height, or null when entirely blocked.
+   */
+  tryMove(
+    x: number,
+    z: number,
+    nx: number,
+    nz: number,
+    feetY: number,
+    radius = PLAYER_RADIUS,
+  ): { x: number; z: number; y: number } | null {
+    const test = (tx: number, tz: number) => {
+      const sup = this.supportAt(tx, tz, feetY);
+      if (sup === null) return null;
+      if (this.blocked(tx, tz, sup, radius)) return null;
+      return { x: tx, z: tz, y: sup };
+    };
+    const both = test(nx, nz);
+    if (both) return both;
+    const onlyX = test(nx, z);
+    if (onlyX) return onlyX;
+    const onlyZ = test(x, nz);
+    if (onlyZ) return onlyZ;
+    return null;
+  }
+}
+
+export interface TeleportStop {
+  id: string;
+  label: string;
+  group: string;
+  x: number;
+  z: number;
+  floor: number;
+  yaw: number;
+  pitch?: number;
+  blurb?: string;
+}
+
+/** Degrees, north = -z. View direction yaw: 0 looks toward -z. */
+export const yawTo = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+
+/**
+ * Curated stops, reached by the "Places" rail. Each one is positioned on a real
+ * support surface so landing there is safe. The tour itself begins at the first.
+ */
+export const STOPS: TeleportStop[] = [
+  { id: "arrival", label: "Society avenue", group: "Outside", x: 1.7, z: sz(99.5), floor: 0, yaw: yawTo(-1.1, -15), pitch: 0.02, blurb: "The arrival: plot 60′ × 90′, on a quiet, tree-lined society avenue." },
+  { id: "gate", label: "Main gate", group: "Outside", x: 0.3, z: sz(86), floor: 0, yaw: yawTo(0.1, -8), blurb: "G1 main entrance ahead. The garden lies west, the wide car gate G2 east." },
+  { id: "car_gate", label: "Car gate", group: "Outside", x: 5.1, z: sz(99), floor: 0, yaw: yawTo(0, -9), pitch: 0.01, blurb: "Wide second gate (G2): it swings open when you walk up to the middle of it." },
+  { id: "garden", label: "Garden & jhula", group: "Garden", x: -0.75, z: 10.4, floor: 0, yaw: yawTo(-4.4, -2.6), pitch: -0.02, blurb: "A lawn, layered flower beds and a teak jhula under the frangipani." },
+  { id: "parking", label: "Carport", group: "Garden", x: 6.8, z: 11.7, floor: 0, yaw: yawTo(-2.2, -5.2), pitch: -0.02, blurb: "A grand tourer, the family SUV and a superbike share a slatted teak carport." },
+  { id: "entrance", label: "Main entrance", group: "Ground floor", x: hx(20.6), z: hz(48.3), floor: 0, yaw: yawTo(0.2, -5), blurb: "Double teak doors open into a stone foyer, with the living room to the west." },
+  { id: "foyer", label: "Foyer & stairs", group: "Ground floor", x: 0.05, z: 0.1, floor: GY, yaw: yawTo(0.2, -4), blurb: "The stair rises ahead-right. The wide hall arch leads to the private rooms." },
+  { id: "living", label: "Living room", group: "Ground floor", x: -1.72, z: -1.65, floor: GY, yaw: yawTo(-2.4, 1.9), blurb: "A quiet lounge: stone, walnut and olive, with pleated drapes and a view of the lawn." },
+  { id: "kitchen", label: "Kitchen & dining", group: "Ground floor", x: 2.8, z: -3.29, floor: GY, yaw: yawTo(6.5, 3), blurb: "Walnut cabinetry, a quartz island and a six-seat dining table under low brass pendants." },
+  { id: "bed1", label: "Bedroom 1", group: "Ground floor", x: -2.15, z: -8.35, floor: GY, yaw: yawTo(-1.66, -2.05), blurb: "A garden-facing suite with a king bed, banquette, AC and ensuite." },
+  { id: "bath1", label: "Ensuite bath", group: "Ground floor", x: -1.16, z: -11.02, floor: GY, yaw: yawTo(0.85, 0.95), pitch: -0.07, blurb: "Book-matched stone, a rain shower, floating oak vanity and warm brass." },
+  { id: "prayer", label: "Prayer room", group: "Ground floor", x: 0.0, z: -6.2, floor: GY, yaw: yawTo(0, -3.5), pitch: -0.04, blurb: "An open teak-framed sanctum with a carved mandir — no door." },
+  { id: "bed2", label: "Bedroom 2", group: "Ground floor", x: 2.05, z: -8.2, floor: GY, yaw: yawTo(1.7, -2.2), blurb: "The second garden-facing master, with its own bath." },
+  { id: "guest", label: "Guest WC", group: "Ground floor", x: 4.72, z: -5.55, floor: GY, yaw: yawTo(0.85, -1.15), pitch: -0.04, blurb: "Repaired guest washroom with walk-in rain shower, floating vanity and sconces." },
+  { id: "hall", label: "Passage", group: "Ground floor", x: 2.83, z: -5.4, floor: GY, yaw: yawTo(-9.3, 0.4), blurb: "The private spine of the ground floor." },
+  { id: "landing", label: "Stair landing", group: "First floor", x: 0.15, z: -4.25, floor: F1, yaw: yawTo(0.75, 3.2), pitch: -0.02, blurb: "Open first-floor arrival linking bedrooms, gaming, theatre and balcony." },
+  { id: "gaming", label: "Gaming", group: "First floor", x: -4.55, z: -3.95, floor: F1, yaw: yawTo(2.4, 4.2), pitch: -0.03, blurb: "Blacked-out and neon-lit: OLED wall with PS5, racing simulator, battle station and arcade." },
+  { id: "theatre", label: "Theatre", group: "First floor", x: 3.93, z: -3.8, floor: F1, yaw: yawTo(0, 5.2), pitch: 0.02, blurb: "Eight recliners split around a wide central aisle to walk straight to the 120-inch screen." },
+  { id: "bed3", label: "Bedroom 3", group: "First floor", x: -2.15, z: -8.35, floor: F1, yaw: yawTo(-1.66, -2.05), blurb: "First-floor suite with an olive headboard and a stone ensuite." },
+  { id: "bed4", label: "Bedroom 4", group: "First floor", x: 2.05, z: -8.2, floor: F1, yaw: yawTo(1.7, -2.2), blurb: "The fourth bedroom, with warm rust accents and a quiet garden view." },
+  { id: "bal3", label: "Bed 3 balcony", group: "First floor", x: -6.85, z: -9.75, floor: F1, yaw: yawTo(-3, 1.4), pitch: -0.06, blurb: "Sliding glass shutters open onto a lawned balcony with flowers, chairs and a glass rail." },
+  { id: "bal4", label: "Bed 4 balcony", group: "First floor", x: 6.85, z: -9.75, floor: F1, yaw: yawTo(3, 1.4), pitch: -0.06, blurb: "The matching east balcony, off Bedroom 4." },
+  { id: "lounge", label: "Study / Lounge", group: "First floor", x: 0.0, z: -6.2, floor: F1, yaw: yawTo(0, -3.5), pitch: -0.02, blurb: "An open reading lounge and study with a desk and bookcase — no door." },
+  { id: "laundry", label: "Laundry", group: "First floor", x: 5.05, z: -5.55, floor: F1, yaw: yawTo(-0.7, -1.2), pitch: -0.34, blurb: "Washer, dryer, folding counter and linen storage, tucked off the upper hall." },
+  { id: "balcony", label: "Balcony", group: "First floor", x: 0.61, z: -0.4, floor: F1, yaw: yawTo(0, 6), pitch: -0.04, blurb: "Two chairs with a clear walk between them, straight to the glass rail." },
+  { id: "terrace", label: "Open terrace", group: "Terrace", x: -4.35, z: -9.25, floor: F2, yaw: yawTo(0.55, 7.45), pitch: 0.0, blurb: "A simple rooftop terrace: solar panels, flower pots and long views over the society." },
+  { id: "jhula", label: "Terrace jhula", group: "Terrace", x: -3.5, z: 0.3, floor: F2, yaw: yawTo(0, -2.2), pitch: -0.01, blurb: "The long three-seat jhula on its own lawn, under a slatted pergola with string lights." },
+  { id: "skylounge", label: "Sky lounge", group: "Terrace", x: 4.05, z: 0.8, floor: F2, yaw: yawTo(0, -3), pitch: -0.04, blurb: "Sofa, armchairs and a fire bowl under a teak pergola, all facing the front." },
+];

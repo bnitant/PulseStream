@@ -1,0 +1,353 @@
+import * as THREE from "three";
+import { CollisionWorld } from "./core";
+import type { Ctx, SoundHooks } from "./context";
+import { clamp, createMaterials, damp, textures } from "./lib";
+import { buildShell } from "./shell";
+import { buildGroundFloor } from "./roomsGround";
+import { buildFirstFloor } from "./roomsUpper";
+import { buildSite } from "./site";
+import { buildLuxury } from "./luxury";
+import { buildGardenBirds } from "./birds";
+
+export type DayMode = "day" | "afternoon" | "night";
+
+/** Live, user-adjustable atmosphere multipliers. */
+export interface Adjust {
+  sun: number;
+  lamps: number;
+  exposure: number;
+  haze: number;
+}
+
+export const DEFAULT_ADJUST: Adjust = { sun: 1, lamps: 1, exposure: 1, haze: 1 };
+
+interface Preset {
+  key: number;
+  keyIntensity: number;
+  keyPos: [number, number, number];
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  rim: number;
+  rimIntensity: number;
+  bounce: number;
+  bounceIntensity: number;
+  fog: number;
+  fogNear: number;
+  fogFar: number;
+  exposure: number;
+  env: number;
+  lamps: number;
+  sign: number;
+}
+
+const PRESETS: Record<DayMode, Preset> = {
+  day: {
+    key: 0xfff3dd,
+    keyIntensity: 3.5,
+    keyPos: [-14, 34, 16],
+    hemiSky: 0xbcd8f5,
+    hemiGround: 0x9c937e,
+    hemiIntensity: 1.05,
+    rim: 0xcfe2ff,
+    rimIntensity: 0.34,
+    bounce: 0xfff0d8,
+    bounceIntensity: 0.24,
+    fog: 0xd8e6f0,
+    fogNear: 74,
+    fogFar: 185,
+    exposure: 1.0,
+    env: 0.95,
+    lamps: 0.5,
+    sign: 0.12,
+  },
+  afternoon: {
+    key: 0xffd2a2,
+    keyIntensity: 3.05,
+    keyPos: [-17.5, 25.5, 20.5],
+    hemiSky: 0xc7daf0,
+    hemiGround: 0x8d7b65,
+    hemiIntensity: 0.78,
+    rim: 0xbcd4f0,
+    rimIntensity: 0.32,
+    bounce: 0xffdcb8,
+    bounceIntensity: 0.2,
+    fog: 0xd9cdbd,
+    fogNear: 62,
+    fogFar: 150,
+    exposure: 1.06,
+    env: 0.72,
+    lamps: 0.85,
+    sign: 0.4,
+  },
+  night: {
+    key: 0xa8c6ff,
+    keyIntensity: 0.62,
+    keyPos: [16, 28, -14],
+    hemiSky: 0x2b3d66,
+    hemiGround: 0x121520,
+    hemiIntensity: 0.3,
+    rim: 0x5a7fc0,
+    rimIntensity: 0.2,
+    bounce: 0x33456a,
+    bounceIntensity: 0.1,
+    fog: 0x101725,
+    fogNear: 34,
+    fogFar: 128,
+    exposure: 1.2,
+    env: 0.3,
+    lamps: 1.55,
+    sign: 1.35,
+  },
+};
+
+export interface BuiltWorld {
+  scene: THREE.Scene;
+  ctx: Ctx;
+  world: CollisionWorld;
+  update(t: number, dt: number, px: number, py: number, pz: number): void;
+  setQuality(high: boolean): void;
+  setTimeOfDay(mode: DayMode): void;
+  getTimeOfDay(): DayMode;
+  setAdjust(a: Partial<Adjust>): void;
+  getAdjust(): Adjust;
+  setSoundHooks(s: SoundHooks | undefined): void;
+}
+
+const MODES: DayMode[] = ["day", "afternoon", "night"];
+
+/**
+ * Assembles the residence, its landscape and the surrounding society, then lights
+ * it for one of three times of day. Every preset cross-fades: the sky dome blends
+ * between two equirectangular maps while the key light, fill, fog, exposure and
+ * every lamp in the house ease to their new values.
+ */
+export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
+  const scene = new THREE.Scene();
+  const ctx: Ctx = {
+    world: new CollisionWorld(),
+    mats: createMaterials(),
+    anim: [],
+    root: new THREE.Group(),
+  };
+  ctx.root.name = "Aurelia – the courtyard house";
+  scene.add(ctx.root);
+
+  /* ---------------------------- sky & environment ---------------------------- */
+  const skies = {} as Record<DayMode, THREE.Texture>;
+  const envs = {} as Record<DayMode, THREE.Texture>;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  for (const m of MODES) {
+    const tex = textures.skyFor(m, PRESETS[m].keyPos);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    skies[m] = tex;
+    envs[m] = pmrem.fromEquirectangular(tex).texture;
+  }
+  pmrem.dispose();
+
+  // Two nested dome shells let one sky dissolve into the next.
+  const domeGeo = new THREE.SphereGeometry(320, 40, 24);
+  const mkDome = (map: THREE.Texture, radius: number, order: number) => {
+    const mat = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true });
+    const mesh = new THREE.Mesh(domeGeo, mat);
+    mesh.scale.setScalar(radius / 320);
+    mesh.renderOrder = order;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return { mesh, mat };
+  };
+  let mode: DayMode = "afternoon";
+  ctx.isNight = () => mode === "night";
+  const base = mkDome(skies[mode], 320, -20);
+  const fade = mkDome(skies[mode], 316, -19);
+  fade.mat.opacity = 0;
+  fade.mesh.visible = false;
+  scene.environment = envs[mode];
+  scene.fog = new THREE.Fog(PRESETS[mode].fog, PRESETS[mode].fogNear, PRESETS[mode].fogFar);
+
+  buildShell(ctx);
+  buildGroundFloor(ctx);
+  buildFirstFloor(ctx);
+  buildSite(ctx);
+  buildLuxury(ctx);
+  buildGardenBirds(ctx);
+
+  /* -------------------------------- light rig -------------------------------- */
+  const hemi = new THREE.HemisphereLight(0xc7daf0, 0x8d7b65, 0.78);
+  scene.add(hemi);
+
+  const key = new THREE.DirectionalLight(0xffd2a2, 3.05);
+  const target = new THREE.Object3D();
+  target.position.set(0.4, 1.2, -1.8);
+  scene.add(target);
+  key.target = target;
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 2;
+  key.shadow.camera.far = 88;
+  key.shadow.camera.left = -28;
+  key.shadow.camera.right = 28;
+  key.shadow.camera.top = 28;
+  key.shadow.camera.bottom = -28;
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = 0.035;
+  key.shadow.radius = 3;
+  scene.add(key);
+
+  const rim = new THREE.DirectionalLight(0xbcd4f0, 0.32);
+  rim.position.set(14, 10, -20);
+  scene.add(rim);
+  const bounce = new THREE.DirectionalLight(0xffdcb8, 0.2);
+  bounce.position.set(4, 4, 12);
+  scene.add(bounce);
+
+  // Every practical light and emissive sign in the model, with its authored value.
+  const lamps: { light: THREE.PointLight; base: number }[] = [];
+  const signs: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
+  scene.traverse((o) => {
+    if ((o as THREE.PointLight).isPointLight) {
+      const l = o as THREE.PointLight;
+      lamps.push({ light: l, base: l.intensity });
+    }
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      const sm = m as THREE.MeshStandardMaterial;
+      if (sm && sm.userData && sm.userData.sign && !signs.some((s) => s.mat === sm)) {
+        signs.push({ mat: sm, base: sm.emissiveIntensity ?? 1 });
+      }
+    }
+  });
+
+  /* ------------------------------- transition ------------------------------- */
+  const cur = { ...PRESETS[mode] };
+  const curKey = new THREE.Color(cur.key);
+  const curHemiS = new THREE.Color(cur.hemiSky);
+  const curHemiG = new THREE.Color(cur.hemiGround);
+  const curRim = new THREE.Color(cur.rim);
+  const curBounce = new THREE.Color(cur.bounce);
+  const curFog = new THREE.Color(cur.fog);
+  const curPos = new THREE.Vector3(...cur.keyPos);
+  const tmp = new THREE.Color();
+  const tmpV = new THREE.Vector3();
+  let adjust: Adjust = { ...DEFAULT_ADJUST };
+  let blend = 1;
+  let envSwapped = true;
+
+  const apply = () => {
+    const p = PRESETS[mode];
+    key.color.copy(curKey);
+    key.intensity = cur.keyIntensity * adjust.sun;
+    key.position.copy(curPos);
+    hemi.color.copy(curHemiS);
+    hemi.groundColor.copy(curHemiG);
+    hemi.intensity = cur.hemiIntensity;
+    rim.color.copy(curRim);
+    rim.intensity = cur.rimIntensity;
+    bounce.color.copy(curBounce);
+    bounce.intensity = cur.bounceIntensity;
+    const fog = scene.fog as THREE.Fog;
+    fog.color.copy(curFog);
+    // haze 0 = crystal clear, 2 = heavy
+    fog.near = cur.fogNear / Math.max(0.35, adjust.haze);
+    fog.far = cur.fogFar / Math.max(0.35, adjust.haze);
+    renderer.toneMappingExposure = cur.exposure * adjust.exposure;
+    scene.environmentIntensity = cur.env;
+    const lampScale = cur.lamps * adjust.lamps;
+    for (const l of lamps) l.light.intensity = l.base * lampScale;
+    for (const s of signs) s.mat.emissiveIntensity = s.base * cur.sign;
+    void p;
+  };
+  apply();
+
+  const setTimeOfDay = (next: DayMode) => {
+    if (next === mode) return;
+    // land the previous cross-fade before starting a new one
+    base.mat.map = skies[mode];
+    base.mat.needsUpdate = true;
+    fade.mat.map = skies[next];
+    fade.mat.opacity = 0;
+    fade.mesh.visible = true;
+    mode = next;
+    blend = 0;
+    envSwapped = false;
+  };
+
+  const anim = ctx.anim;
+  const update = (t: number, dt: number, px: number, py: number, pz: number) => {
+    for (let i = 0; i < anim.length; i++) anim[i].update(t, dt, px, py, pz);
+
+    const p = PRESETS[mode];
+    const k = 3.2;
+    cur.keyIntensity = damp(cur.keyIntensity, p.keyIntensity, k, dt);
+    cur.hemiIntensity = damp(cur.hemiIntensity, p.hemiIntensity, k, dt);
+    cur.rimIntensity = damp(cur.rimIntensity, p.rimIntensity, k, dt);
+    cur.bounceIntensity = damp(cur.bounceIntensity, p.bounceIntensity, k, dt);
+    cur.fogNear = damp(cur.fogNear, p.fogNear, k, dt);
+    cur.fogFar = damp(cur.fogFar, p.fogFar, k, dt);
+    cur.exposure = damp(cur.exposure, p.exposure, k, dt);
+    cur.env = damp(cur.env, p.env, k, dt);
+    cur.lamps = damp(cur.lamps, p.lamps, k, dt);
+    cur.sign = damp(cur.sign, p.sign, k, dt);
+    const cl = 1 - Math.exp(-k * dt);
+    curKey.lerp(tmp.setHex(p.key), cl);
+    curHemiS.lerp(tmp.setHex(p.hemiSky), cl);
+    curHemiG.lerp(tmp.setHex(p.hemiGround), cl);
+    curRim.lerp(tmp.setHex(p.rim), cl);
+    curBounce.lerp(tmp.setHex(p.bounce), cl);
+    curFog.lerp(tmp.setHex(p.fog), cl);
+    curPos.lerp(tmpV.set(...p.keyPos), cl);
+    apply();
+
+    if (blend < 1) {
+      blend = Math.min(1, blend + dt / 1.15);
+      const e = blend * blend * (3 - 2 * blend);
+      fade.mat.opacity = e;
+      if (!envSwapped && blend > 0.5) {
+        scene.environment = envs[mode];
+        envSwapped = true;
+      }
+      if (blend >= 1) {
+        base.mat.map = skies[mode];
+        base.mat.needsUpdate = true;
+        fade.mat.opacity = 0;
+        fade.mesh.visible = false;
+      }
+    }
+  };
+
+  const setQuality = (high: boolean) => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.7 : 1.2));
+    key.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
+    if (key.shadow.map) {
+      key.shadow.map.dispose();
+      (key.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null;
+    }
+    renderer.shadowMap.needsUpdate = true;
+  };
+
+  return {
+    scene,
+    ctx,
+    world: ctx.world,
+    update,
+    setQuality,
+    setTimeOfDay,
+    getTimeOfDay: () => mode,
+    setAdjust: (a) => {
+      adjust = {
+        sun: clamp(a.sun ?? adjust.sun, 0, 2.5),
+        lamps: clamp(a.lamps ?? adjust.lamps, 0, 2.5),
+        exposure: clamp(a.exposure ?? adjust.exposure, 0.5, 1.8),
+        haze: clamp(a.haze ?? adjust.haze, 0.2, 2.4),
+      };
+      apply();
+    },
+    getAdjust: () => ({ ...adjust }),
+    setSoundHooks: (s) => {
+      ctx.sfx = s;
+    },
+  };
+}
