@@ -67,4 +67,4 @@ npm run build
 
 Import the `bnitant/PulseStream` repository in Vercel and use the Vite defaults (build command `npm run build`, output directory `dist`). No secrets or environment variables are required. Static assets in `public/`—including the supplied MPEG audio and locally bundled models—are copied into `dist/` as part of the build. The existing `vercel.json` configures the Vite build and SPA fallback.
 
-House-scene source was integrated from `bnitant/3Dhouse`; Poly Haven furniture assets in `public/models/polyhaven/` retain their CC0 attribution file.
+House-scene source was integrated from `bnitant/3Dhouse`. The supplied `LOVE.html` remains a separate static page at `/love.html`.
