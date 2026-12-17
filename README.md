@@ -49,11 +49,13 @@ npm run dev
 
 ## Home hub and Vercel deployment
 
-The root route (`/`) is the three-choice home hub:
+The root route (`/`) directly presents the supplied **“Something magical for Jadu”** intro page as the single home screen. Beside its star are two matching round shortcuts:
 
-1. **Tap star to open** → `/love.html`, the supplied personal surprise page. Its `teenage dream.mpeg` soundtrack is served from `/teenage%20dream.mpeg` so it works on the deployed site without an external media host.
-2. **PulseStream** → the existing voice/video room lobby. Existing deep links with `?room=...` continue to open the lobby.
-3. **3D House** → the integrated Courtyard House interactive first-person experience. Its floor-plan sheets and 3D scene are in `src/house3d` and `src/tour`.
+1. **Star** → opens the personal birthday story in place.
+2. **Video camera** → opens the existing PulseStream voice/video room lobby. Existing `?room=...` deep links continue to work.
+3. **House** → opens the integrated Courtyard House interactive first-person experience. Its floor-plan sheets and 3D scene are in `src/house3d` and `src/tour`.
+
+The LOVE intro page is embedded as the root home—not a separate selection page—and serves `teenage dream.mpeg` from `/teenage%20dream.mpeg`.
 
 ### Local check
 
@@ -65,6 +67,6 @@ npm run build
 
 ### Vercel
 
-Import the `bnitant/PulseStream` repository in Vercel and use the Vite defaults (build command `npm run build`, output directory `dist`). No secrets or environment variables are required. Static assets in `public/`—including the supplied MPEG audio and locally bundled models—are copied into `dist/` as part of the build. The existing `vercel.json` configures the Vite build and SPA fallback.
+Import the `bnitant/PulseStream` repository in Vercel and use the Vite defaults (build command `npm run build`, output directory `dist`). No secrets or environment variables are required. Static assets in `public/`—including the supplied MPEG audio and LOVE intro page—are copied into `dist/` as part of the build. The existing `vercel.json` configures the Vite build and SPA fallback.
 
-House-scene source was integrated from `bnitant/3Dhouse`. The supplied `LOVE.html` remains a separate static page at `/love.html`.
+House-scene source was integrated from `bnitant/3Dhouse`.
