@@ -190,6 +190,46 @@
       pointer-events: none;
     }
 
+    .story-back {
+      position: fixed;
+      top: max(20px, calc(env(safe-area-inset-top, 0px) + 16px));
+      left: max(20px, calc(env(safe-area-inset-left, 0px) + 18px));
+      z-index: 90;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      min-width: 132px;
+      min-height: 56px;
+      padding: 0 22px;
+      border: 1px solid rgba(165, 206, 255, 0.42);
+      border-radius: 999px;
+      background: rgba(7, 18, 42, 0.12);
+      color: rgba(232, 241, 255, 0.92);
+      font: 600 0.86rem var(--font-sans);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      box-shadow: 0 0 28px rgba(92, 184, 255, 0.12), inset 0 0 18px rgba(165, 206, 255, 0.04);
+      cursor: pointer;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-8px);
+      transition: opacity .35s ease, transform .35s ease, visibility .35s ease, border-color .25s ease, background .25s ease;
+    }
+    .story-back.visible { opacity: 1; visibility: visible; transform: translateY(0); }
+    .story-back:hover, .story-back:focus-visible {
+      border-color: rgba(246, 211, 139, 0.72);
+      background: rgba(7, 18, 42, 0.28);
+      color: #fff;
+      outline: none;
+    }
+    .story-back svg { width: 20px; height: 20px; flex: 0 0 auto; }
+    @media (max-width: 520px) {
+      .story-back { min-width: 112px; min-height: 50px; padding: 0 17px; gap: 9px; font-size: .76rem; }
+    }
+
     .gate-eyebrow {
       font-size: 0.72rem;
       letter-spacing: 0.32em;
@@ -1906,6 +1946,11 @@
     </div>
   </div>
 
+  <button class="story-back" id="story-back" type="button" aria-label="Back to the Something Magical for Jadu home screen; refresh this page">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <span>Back</span>
+  </button>
+
   <!-- ================= MAIN STORY ================= -->
   <main>
 
@@ -2691,6 +2736,10 @@
        ===================================================================== */
     const enterBtn = document.getElementById("enter-btn");
     const enterHint = document.getElementById("enter-hint");
+    const storyBack = document.getElementById("story-back");
+    storyBack.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation(); window.location.reload();
+    });
     const navigateToApp = (app) => {
       const url = new URL("/", window.top.location.origin);
       url.searchParams.set("app", app);
@@ -2745,6 +2794,7 @@
       e.stopPropagation();
       if (enterBtn.disabled) return;
       hasEntered = true;
+      storyBack.classList.add("visible");
       spawnSparkleBurst(e.clientX || window.innerWidth / 2, e.clientY || window.innerHeight / 2, 26);
       playChime([466.16, 587.33, 698.46, 932.33], 0.09, 0.075);
       startStorySong();
