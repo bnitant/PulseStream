@@ -302,16 +302,10 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
     stopRefs.current.get(activeStop)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   }, [activeStop]);
 
-  // Opening the telescope reveals every target option and starts the cosmic
-  // "music of the spheres"; selecting one collapses the list to the name button.
+  // Opening the telescope reveals every target option; selecting one collapses
+  // the list to the single name button.
   useEffect(() => {
-    if (pose.telescopeOpen) {
-      setScopeMenuOpen(true);
-      audioRef.current?.setTelescope(true);
-    } else {
-      setScopeMenuOpen(false);
-      audioRef.current?.setTelescope(false);
-    }
+    setScopeMenuOpen(pose.telescopeOpen);
   }, [pose.telescopeOpen]);
 
   // Moving hides the menus; Esc (or M) brings them back.
@@ -733,8 +727,8 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
                 <div className="rounded-full border border-white/10 bg-[#14110e]/30 px-3 py-0.5 text-center text-[8px] uppercase tracking-[0.18em] text-[#f1e7d8]/80 backdrop-blur-sm">
                   {(engineRef.current?.getTimeOfDay() ?? dock.mode) === "night"
                     ? coarse
-                      ? "Drag to turn · pinch to zoom · space sound on"
-                      : "Drag to turn · scroll to zoom · R resets · orbital sound on"
+                      ? "Drag to turn · pinch to zoom"
+                      : "Drag to turn · scroll to zoom · R resets"
                     : "Night reveals Gargantua, galaxies, Orion & Earth — switch Scene to Night"}
                 </div>
 

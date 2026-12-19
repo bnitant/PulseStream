@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Ctx } from "./context";
-import { box, cyl, group, rbox, type Mats } from "./lib";
+import { box, cyl, group, planeMesh, rbox, type Mats } from "./lib";
 
 type Vec3 = [number, number, number];
 
@@ -206,7 +206,206 @@ function lamps(parent: THREE.Object3D, _M: Mats, xs: number, y: number, z: numbe
 }
 
 /* ------------------------------------------------------------------ */
-/*  Sports grand tourer                                                */
+/*  Realism layer — the details that make a car read as a real machine  */
+/* ------------------------------------------------------------------ */
+
+let CHASSIS: THREE.MeshStandardMaterial | null = null;
+let SEAT_FABRIC: THREE.MeshStandardMaterial | null = null;
+let SEAT_INSERT: THREE.MeshStandardMaterial | null = null;
+let DASH: THREE.MeshStandardMaterial | null = null;
+function cabinMats(M: Mats) {
+  CHASSIS ??= new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.95, metalness: 0.1, envMapIntensity: 0.15 });
+  SEAT_FABRIC ??= new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.88, envMapIntensity: 0.35 });
+  SEAT_INSERT ??= new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.8, envMapIntensity: 0.4 });
+  DASH ??= new THREE.MeshStandardMaterial({ color: 0x191b1f, roughness: 0.72, metalness: 0.12, envMapIntensity: 0.5 });
+  void M;
+  return { chassis: CHASSIS!, seat: SEAT_FABRIC!, insert: SEAT_INSERT!, dash: DASH! };
+}
+
+/** Tinted glazing you can genuinely see through — glass over glass is what looks fake. */
+function seeThroughGlass(colorHex = 0x10161d, opacity = 0.74) {
+  return new THREE.MeshPhysicalMaterial({
+    color: colorHex,
+    metalness: 0.12,
+    roughness: 0.06,
+    transparent: true,
+    opacity,
+    envMapIntensity: 2.1,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+}
+
+/**
+ * Dark underbody: floor pan, sill returns, an exhaust run with a muffler and
+ * tail pipe, plus front/rear axle lines. Without it a car reads as a hollow shell.
+ */
+function underbody(
+  parent: THREE.Object3D,
+  M: Mats,
+  x0: number,
+  x1: number,
+  halfW: number,
+  yFloor: number,
+  opts: { muffler?: boolean; dual?: boolean; tank?: boolean } = {},
+) {
+  const { chassis } = cabinMats(M);
+  const len = x1 - x0;
+  const cx = (x0 + x1) / 2;
+  // floor pan
+  box(parent, len, 0.045, halfW * 1.86, chassis, cx, yFloor + 0.02, 0, { cast: false });
+  // longitudinal rails
+  for (const s of [-1, 1]) box(parent, len * 0.82, 0.06, 0.07, chassis, cx, yFloor + 0.06, s * halfW * 0.66, { cast: false });
+  // cross members
+  for (const px of [x0 + len * 0.18, cx, x1 - len * 0.18]) box(parent, 0.06, 0.05, halfW * 1.7, chassis, px, yFloor + 0.06, 0, { cast: false });
+  // exhaust run
+  const pipe = M.charcoal;
+  const exZ = halfW * 0.42;
+  tube(parent, [x0 + len * 0.12, yFloor + 0.1, exZ], [x1 - len * 0.22, yFloor + 0.11, exZ], 0.028, pipe, 10);
+  if (opts.muffler !== false) {
+    rbox(parent, 0.52, 0.17, 0.3, chassis, x0 + len * 0.16, yFloor + 0.13, exZ, 0.05, { cast: true });
+    for (const dz of (opts.dual ? [-0.1, 0.1] : [0])) {
+      cyl(parent, 0.052, 0.056, 0.14, M.chrome, x0 + len * 0.06, yFloor + 0.13, exZ + dz, { rz: Math.PI / 2, seg: 16, cast: false });
+      cyl(parent, 0.042, 0.042, 0.012, M.black, x0 + len * 0.06 - 0.072, yFloor + 0.13, exZ + dz, { rz: Math.PI / 2, seg: 16, cast: false });
+    }
+  }
+  if (opts.tank) rbox(parent, 0.62, 0.16, halfW * 0.9, chassis, cx, yFloor + 0.13, -exZ, 0.06, { cast: false });
+  // driveshaft hint
+  if (halfW > 0.8) cyl(parent, 0.035, 0.035, len * 0.6, M.steel, cx, yFloor + 0.1, 0, { rx: Math.PI / 2, seg: 10, cast: false });
+}
+
+/** Interior mock: seats with headrests, dashboard, steering wheel and a parcel shelf. */
+function cabinInterior(
+  parent: THREE.Object3D,
+  M: Mats,
+  o: { rb: number; ft: number; belt: number; roof: number; chalf: number; rows: number; wheel?: boolean; bench?: boolean },
+) {
+  const { seat, insert, dash } = cabinMats(M);
+  const floorY = o.belt - 0.52;
+  const cy = (o.belt + o.roof) / 2;
+  // dashboard under the windscreen
+  rbox(parent, 0.42, 0.3, o.chalf * 1.92, dash, o.ft - 0.2, o.belt + 0.1, 0, 0.05, { cast: false });
+  box(parent, 0.03, 0.1, o.chalf * 1.5, new THREE.MeshStandardMaterial({ color: 0x0a2530, roughness: 0.25, metalness: 0.3, envMapIntensity: 1.2 }), o.ft - 0.36, o.belt + 0.16, 0, { cast: false });
+  if (o.wheel !== false) {
+    const sw = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.022, 8, 22), dash);
+    sw.position.set(o.ft - 0.42, o.belt + 0.19, o.chalf * 0.42);
+    sw.rotation.y = Math.PI / 2;
+    sw.rotation.z = 0.32;
+    parent.add(sw);
+  }
+  // seats: a squab, a reclined back and a headrest
+  const pitch = o.rows === 3 ? (o.ft - o.rb) / 2.9 : (o.ft - o.rb) / (o.rows + 0.4);
+  const perRow = o.bench ? 1 : 2;
+  for (let r = 0; r < o.rows; r++) {
+    const sx = o.ft - 0.62 - r * pitch;
+    if (o.bench) {
+      rbox(parent, 0.5, 0.12, o.chalf * 1.7, seat, sx, o.belt - 0.2, 0, 0.04, { cast: false });
+      rbox(parent, 0.13, 0.44, o.chalf * 1.7, seat, sx - 0.24, o.belt + 0.06, 0, 0.05, { rx: -0.14, cast: false });
+      rbox(parent, 0.1, 0.14, o.chalf * 1.7, insert, sx - 0.3, o.belt + 0.3, 0, 0.04, { rx: -0.14, cast: false });
+      continue;
+    }
+    for (let k = 0; k < perRow; k++) {
+      const sz = perRow === 1 ? 0 : (k === 0 ? -1 : 1) * o.chalf * 0.46;
+      rbox(parent, 0.46, 0.1, 0.44, seat, sx, o.belt - 0.22, sz, 0.04, { cast: false });
+      rbox(parent, 0.12, 0.4, 0.42, seat, sx - 0.22, o.belt + 0.02, sz, 0.05, { rx: -0.16, cast: false });
+      rbox(parent, 0.09, 0.24, 0.3, insert, sx - 0.2, o.belt + 0.06, sz, 0.04, { rx: -0.16, cast: false });
+      rbox(parent, 0.1, 0.13, 0.24, seat, sx - 0.32, o.belt + 0.26, sz, 0.04, { rx: -0.16, cast: false });
+    }
+  }
+  // parcel shelf / load floor behind the last row
+  rbox(parent, Math.abs(o.rb) * 0.42, 0.05, o.chalf * 1.72, dash, o.rb + Math.abs(o.rb) * 0.22, o.belt + 0.14, 0, 0.02, { cast: false });
+  void cy;
+  void floorY;
+}
+
+/** Windscreen wipers parked flat at the base of the glass. */
+function wipers(parent: THREE.Object3D, M: Mats, x: number, y: number, halfW: number, sweep = 0.62) {
+  const armMat = M.charcoal;
+  for (const s of [-1, 1]) {
+    const zBase = s * halfW * 0.34;
+    const tipZ = s * halfW * (0.34 + sweep);
+    const tipX = x - 0.16;
+    tube(parent, [x, y, zBase], [tipX, y + 0.012, tipZ], 0.0075, armMat, 6);
+    // blade: a slim aero shell slightly above the glass
+    const blade = box(parent, 0.02, 0.008, Math.abs(tipZ - zBase) * 0.86, armMat, (x + tipX) / 2 - 0.01, y + 0.02, (zBase + tipZ) / 2, { cast: false });
+    void blade;
+  }
+}
+
+/** Bonnet / boot shut lines, a fuel filler flap and a chrome window surround. */
+function panelLines(
+  parent: THREE.Object3D,
+  seam: THREE.Material,
+  M: Mats,
+  o: { belt: number; minY: number; frontX: number; rearX: number; halfW: number; hoodEnd: number; hoodStart: number; bootEnd?: number; fuelX?: number; fuelY?: number },
+) {
+  const lh = o.belt - o.minY - 0.14;
+  const zIn = o.halfW - 0.004;
+  // bonnet shut line (both flanks + across the nose)
+  for (const s of [-1, 1]) box(parent, 0.008, lh * 0.42, 0.006, seam, o.hoodStart, (o.belt + o.minY) / 2 + 0.1, s * zIn, { cast: false });
+  box(parent, 0.008, 0.006, o.halfW * 1.7, seam, o.hoodStart, o.minY + 0.16, 0, { cast: false });
+  // bonnet centre crease
+  box(parent, o.hoodStart - o.hoodEnd, 0.008, 0.014, M.chrome, (o.hoodStart + o.hoodEnd) / 2, o.belt + 0.13, 0, { cast: false });
+  // boot shut line
+  if (o.bootEnd !== undefined) {
+    for (const s of [-1, 1]) box(parent, 0.008, lh * 0.5, 0.006, seam, o.bootEnd, (o.belt + o.minY) / 2 + 0.14, s * zIn, { cast: false });
+    box(parent, 0.008, 0.006, o.halfW * 1.7, seam, o.bootEnd, o.minY + 0.3, 0, { cast: false });
+  }
+  // fuel filler flap: a small round door on the rear quarter
+  if (o.fuelX !== undefined) {
+    const fy = o.fuelY ?? o.belt - 0.1;
+    for (const s of [-1, 1]) cyl(parent, 0.062, 0.062, 0.014, M.chrome, o.fuelX, fy, s * (o.halfW - 0.006), { rx: Math.PI / 2, seg: 18, cast: false });
+  }
+}
+
+/** Shark-fin roof antenna, side indicator repeaters and a high-level brake light. */
+function exteriorDetails(
+  parent: THREE.Object3D,
+  M: Mats,
+  o: { roof: number; roofX: number; chalf: number; belt: number; halfW: number; frontX: number; rearX: number; fin?: boolean; mast?: boolean },
+) {
+  if (o.fin) {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 4), M.charcoal);
+    fin.position.set(o.roofX - 0.16, o.roof + 0.055, 0);
+    fin.rotation.x = Math.PI;
+    fin.scale.z = 0.32;
+    parent.add(fin);
+  }
+  if (o.mast) {
+    tube(parent, [o.roofX - 0.3, o.roof + 0.02, o.chalf * 0.6], [o.roofX - 0.52, o.roof + 0.4, o.chalf * 0.6], 0.006, M.charcoal, 6);
+  }
+  // amber side repeaters on the front fenders
+  for (const s of [-1, 1]) {
+    box(parent, 0.02, 0.022, 0.055, new THREE.MeshBasicMaterial({ color: 0xd97a12, toneMapped: false }), o.frontX - 0.42, o.belt - 0.06, s * (o.halfW + 0.002), { cast: false, receive: false });
+  }
+  // white reverse lamps + red rear fog under the tail lamps
+  for (const s of [-1, 1]) {
+    box(parent, 0.02, 0.03, 0.07, new THREE.MeshBasicMaterial({ color: 0xf2f2ee, toneMapped: false }), o.rearX + 0.006, o.belt - 0.26, s * (o.halfW - 0.2), { cast: false, receive: false });
+    box(parent, 0.02, 0.026, 0.05, new THREE.MeshBasicMaterial({ color: 0xb3140f, toneMapped: false }), o.rearX + 0.006, o.belt - 0.32, s * (o.halfW - 0.2), { cast: false, receive: false });
+  }
+}
+
+/** Convex mirror glass so the door mirrors reflect something instead of reading as grey blocks. */
+function mirrorGlass(parent: THREE.Object3D, M: Mats, x: number, y: number, zHalf: number) {
+  for (const s of [-1, 1]) {
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x9fb6c4,
+      metalness: 1,
+      roughness: 0.09,
+      envMapIntensity: 2.4,
+    });
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.052, 20), glassMat);
+    face.position.set(x - 0.055, y + 0.02, s * (zHalf + 0.208));
+    face.rotation.y = s * (Math.PI / 2 - 0.22);
+    parent.add(face);
+    void M;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sports grand tourer — full cockpit, underbody and panel detail      */
 /* ------------------------------------------------------------------ */
 
 export function buildSportsCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex = 0x8e1b2b) {
@@ -221,7 +420,7 @@ export function buildSportsCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex 
     envMapIntensity: 1.3,
   });
   const trim = M.black;
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0a1118, metalness: 0.5, roughness: 0.08, envMapIntensity: 1.6 });
+  const glass = seeThroughGlass(0x0a1219, 0.72);
   // low, cab-rearward envelope, nose at +X
   const profile: [number, number][] = [
     [-2.15, 0.34],
@@ -332,6 +531,28 @@ export function buildSportsCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex 
     // red calipers visible through the front spokes
     box(g, 0.07, 0.1, 0.04, CALIPER, 1.38, 0.36, s * 0.78, { cast: false });
   }
+  // two seater cockpit visible through the glass: bucket seats, dash, wheel, tunnel
+  cabinInterior(g, M, { rb: -1.05, ft: 0.42, belt: 1.0, roof: 1.16, chalf: 0.78, rows: 1, wheel: true, bench: false });
+  rbox(g, 0.9, 0.06, 0.12, cabinMats(M).dash, -0.3, 1.02, 0, 0.02, { cast: false });
+  // mid-engine underbody with twin exhausts, plus a fuel cell
+  underbody(g, M, -2.05, 2.0, 0.9, 0.14, { muffler: true, dual: true, tank: true });
+  // panel shut lines, bonnet crease, filler flap
+  panelLines(g, M.charcoal, M, {
+    belt: 0.9,
+    minY: 0.16,
+    frontX: 2.16,
+    rearX: -2.15,
+    halfW: 0.9,
+    hoodStart: 0.9,
+    hoodEnd: 1.45,
+    bootEnd: -1.9,
+    fuelX: -0.72,
+    fuelY: 0.72,
+  });
+  // repeaters, reverse lamps, and the roof scoop already above
+  exteriorDetails(g, M, { roof: 1.16, roofX: -0.6, chalf: 0.8, belt: 0.9, halfW: 0.9, frontX: 2.16, rearX: -2.14, fin: true });
+  wipers(g, M, 0.44, 1.12, 0.72, 0.5);
+  mirrorGlass(g, M, 0.54, 1.0, 0.78);
   // roof scoop, bonnet vent and rear diffuser
   rbox(g, 0.26, 0.06, 0.4, trim, -0.55, 1.15, 0, 0.02, { cast: true });
   box(g, 0.34, 0.02, 0.5, trim, 1.35, 0.85, 0, { cast: false });
@@ -356,7 +577,7 @@ export function buildSportsCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex 
 }
 
 /* ------------------------------------------------------------------ */
-/*  Family SUV                                                         */
+/*  Family SUV — 7-seat interior, underbody and panel detail            */
 /* ------------------------------------------------------------------ */
 
 export function buildFamilyCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex = 0x1d2c44) {
@@ -371,7 +592,7 @@ export function buildFamilyCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex 
     envMapIntensity: 1.25,
   });
   const trim = M.black;
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0a1118, metalness: 0.5, roughness: 0.08, envMapIntensity: 1.6 });
+  const glass = seeThroughGlass(0x0e161f, 0.78);
   const profile: [number, number][] = [
     [-2.32, 0.38],
     [-2.34, 1.04],
@@ -467,6 +688,34 @@ export function buildFamilyCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex 
     [-2.43, 1.05, 0.82],
     [-2.43, 1.05, -0.82],
   ], glass);
+  // interior through the tinted glass: captain's chairs, third-row bench, dash and wheel
+  cabinInterior(g, M, { rb: -1.85, ft: 0.9, belt: 1.06, roof: 1.72, chalf: 0.88, rows: 2, wheel: true, bench: false });
+  rbox(g, 1.0, 0.1, 1.62, cabinMats(M).seat, -1.35, 1.24, 0, 0.04, { cast: false });
+  rbox(g, 0.16, 0.36, 1.62, cabinMats(M).seat, -1.9, 1.42, 0, 0.05, { rx: -0.12, cast: false });
+
+  // underbody with dual exhaust and a spare-tank
+  underbody(g, M, -2.1, 2.12, 0.93, 0.2, { muffler: true, dual: true, tank: true });
+  // side steps already carry the sill; add axle lines
+  for (const ax of [-1.48, 1.46]) box(g, 0.07, 0.07, 1.86, cabinMats(M).chassis, ax, 0.36, 0, { cast: false });
+
+  // panel shut lines, bonnet crease, fuel flap
+  panelLines(g, M.charcoal, M, {
+    belt: 1.06,
+    minY: 0.22,
+    frontX: 2.35,
+    rearX: -2.34,
+    halfW: 0.93,
+    hoodStart: 0.98,
+    hoodEnd: 1.5,
+    bootEnd: -2.14,
+    fuelX: -2.2,
+    fuelY: 0.9,
+  });
+
+  // shark details: roof mast antenna, repeaters, reverse lamps, fog lamps
+  exteriorDetails(g, M, { roof: 1.83, roofX: -1.9, chalf: 0.9, belt: 1.06, halfW: 0.93, frontX: 2.35, rearX: -2.36, mast: true });
+  mirrorGlass(g, M, 0.62, 1.14, 0.95);
+
   // front grille with chrome bars, LED headlights
   box(g, 0.08, 0.34, 1.0, trim, 2.43, 0.72, 0, { cast: false });
   for (let i = 0; i < 5; i++) box(g, 0.045, 0.022, 0.94, M.chrome, 2.475, 0.58 + i * 0.065, 0, { cast: false });
@@ -478,6 +727,8 @@ export function buildFamilyCar(ctx: Ctx, x: number, z: number, ry = 0, colorHex 
   box(g, 0.02, 0.02, 0.46, M.charcoal, 2.49, 0.44, 0, { cast: false });
   box(g, 0.035, 0.15, 0.52, M.linenWhite, -2.45, 0.62, 0, { cast: false });
   for (const s of [-1, 1]) box(g, 2.25, 0.055, 0.15, M.steel, 0, 0.33, s * 1.0, { cast: false });
+  // windscreen wipers parked at the base of the screen
+  wipers(g, M, 0.98, 1.4, 0.82, 0.56);
   // soft contact shadow
   if (!carBlob) carBlob = radialTexture("rgba(0,0,0,0.6)", "rgba(0,0,0,0)", 64);
   const blob = new THREE.Mesh(
@@ -648,8 +899,28 @@ export function buildSportsBike(ctx: Ctx, x: number, z: number, ry = 0) {
     box(g, 0.34, 0.24, 0.16, black, -0.62, 0.72, s * 0.2, { cast: true });
     box(g, 0.3, 0.02, 0.15, red, -0.62, 0.85, s * 0.2, { cast: false });
   }
-  tube(g, [-0.36, 0.62, 0.16], [-0.5, 0.04, 0.32], 0.019, steel);
-  tube(g, [0.65, 0.33, 0], [0.65, 0.06, -0.22], 0.042, black);
+   tube(g, [-0.36, 0.62, 0.16], [-0.5, 0.04, 0.32], 0.019, steel);
+   tube(g, [0.65, 0.33, 0], [0.65, 0.06, -0.22], 0.042, black);
+   // side stand: a parked bike propped on its stand, with a footpeg and return spring
+   tube(g, [-0.26, 0.42, -0.16], [-0.4, 0.03, -0.4], 0.016, steel, 8);
+   cyl(g, 0.024, 0.024, 0.05, M.rubber, -0.41, 0.035, -0.41, { seg: 10, cast: false });
+   tube(g, [-0.2, 0.44, -0.16], [-0.28, 0.36, -0.2], 0.01, M.charcoal, 6);
+   // rider and pillion footpegs (folded)
+   for (const s of [-1, 1]) {
+     cyl(g, 0.014, 0.014, 0.11, M.charcoal, -0.14, 0.44, s * 0.29, { rz: Math.PI / 2, seg: 10, cast: false });
+   }
+   // chain guard over the run
+   rbox(g, 0.5, 0.05, 0.03, red, -0.32, 0.44, 0.13, 0.02, { cast: false });
+   // instrument cluster: a real TFT dash canted toward the rider
+   const cluster = rbox(g, 0.1, 0.075, 0.2, M.charcoal, 0.34, 1.11, 0, 0.02, { rx: 0.42, cast: false });
+   void cluster;
+   planeMesh(g, 0.085, 0.06, new THREE.MeshStandardMaterial({ color: 0x08283a, roughness: 0.22, metalness: 0.3, emissive: 0x0d3a52, emissiveIntensity: 0.5, envMapIntensity: 1.4 }), 0.337, 1.117, 0, 0, 0, 0);
+   // brake and clutch levers out of the master cylinders
+   for (const s of [-1, 1]) tube(g, [0.4, 1.02, s * 0.3], [0.32, 1.0, s * 0.33], 0.008, M.chrome, 6);
+   // tyre valve stems
+   for (const wx of [-0.72, 0.74]) {
+     cyl(g, 0.006, 0.006, 0.045, M.chrome, wx, 0.2, 0.05, { rz: 0.3, seg: 8, cast: false });
+   }
   // license plate holder
   box(g, 0.16, 0.012, 0.1, M.linenWhite, -0.72, 1.04, 0.15, { cast: false });
   box(g, 0.13, 0.008, 0.08, M.charcoal, -0.72, 1.052, 0.15, { cast: false });
@@ -790,8 +1061,13 @@ function plateTexture(text: string) {
 }
 
 /**
- * A road-going car with a sculpted body, a separate glasshouse, real alloy wheels,
- * lamps, mirrors, door shuts, handles, plates and a soft contact shadow.
+ * A road-going car built like the real thing: a sculpted body with a separate
+ * glasshouse you can genuinely see into (full interior — seats, headrests,
+ * dashboard, steering wheel, parcel shelf), a dark underbody with floor pan,
+ * rails, exhaust run, muffler, tail pipes and fuel tank, panel shut lines with a
+ * bonnet crease and fuel filler flap, parked windscreen wipers, shark-fin or mast
+ * antenna, side indicator repeaters, reverse lamps, rear fog lamp, convex mirror
+ * glass, real alloy wheels with brake discs and calipers, and a soft contact shadow.
  * Nose points to +X; the caller owns placement and motion.
  */
 export function buildRoadCar(M: Mats, kind: RoadCarKind, colorHex: number): RoadCar {
@@ -802,7 +1078,7 @@ export function buildRoadCar(M: Mats, kind: RoadCarKind, colorHex: number): Road
   const root = new THREE.Group();
   root.name = `road-car-${kind}`;
   const paint = new THREE.MeshPhysicalMaterial({ color: colorHex, metalness: 0.5, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.1 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0b1319, metalness: 0.45, roughness: 0.08, envMapIntensity: 1.5, side: THREE.DoubleSide });
+  const glass = seeThroughGlass();
   const seam = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.8 });
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3d8, toneMapped: false });
   const brake = new THREE.MeshBasicMaterial({ color: 0x8f1016, toneMapped: false });
@@ -898,7 +1174,7 @@ export function buildRoadCar(M: Mats, kind: RoadCarKind, colorHex: number): Road
     rbox(root, 0.09, 0.075, 0.15, paint, c.fb - 0.16, d.belt + BB + 0.085, s * (chalf + 0.13), 0.025, { cast: false });
   }
   // number plates
-  const plate = new THREE.MeshBasicMaterial({ map: plateTexture(`DKU ${1000 + (colorHex % 8999)}`), toneMapped: true });
+  const plate = new THREE.MeshBasicMaterial({ map: plateTexture(`AUR ${1000 + (colorHex % 8999)}`), toneMapped: true });
   const fpX = edgeX(d.body, yIntake, true) + BB + 0.012;
   const front = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.11), plate);
   front.position.set(fpX, yIntake, 0);
@@ -934,6 +1210,52 @@ export function buildRoadCar(M: Mats, kind: RoadCarKind, colorHex: number): Road
   for (const ax of d.axles) {
     for (const s of [-1, 1]) wheels.push(wheel(root, M, ax, s * (half - d.wheelW / 2 + 0.03), d.wheelR, d.wheelW).spin);
   }
+
+  // interior seen through the glazing — an empty glass shell is the tell-tale of a fake car
+  cabinInterior(root, M, {
+    rb: c.rb,
+    ft: c.fb,
+    belt: d.belt,
+    roof: c.roof,
+    chalf: chalf - 0.02,
+    rows: kind === "suv" ? 2 : 2,
+    wheel: true,
+    bench: kind === "suv",
+  });
+
+  // underbody: floor pan, rails, exhaust run, muffler, fuel tank
+  underbody(root, M, xr + 0.24, xf - 0.2, d.width / 2, minY - 0.02, { muffler: true, dual: kind === "suv", tank: true });
+
+  // panel shut lines, bonnet crease and the fuel filler flap
+  panelLines(root, seam, M, {
+    belt: d.belt,
+    minY,
+    frontX: xf,
+    rearX: xr,
+    halfW: half - 0.02,
+    hoodStart: c.fb + 0.24,
+    hoodEnd: c.fb + 0.62,
+    bootEnd: c.rt - 0.18,
+    fuelX: c.rb + 0.16,
+    fuelY: d.belt - 0.12,
+  });
+
+  // shark fin, side repeaters, reverse lamps, rear fog
+  exteriorDetails(root, M, {
+    roof: c.roof + CB,
+    roofX: c.rt + 0.16,
+    chalf: chalf - 0.03,
+    belt: d.belt,
+    halfW: half - 0.02,
+    frontX: xf,
+    rearX: xr,
+    fin: kind !== "suv",
+    mast: kind === "suv",
+  });
+
+  // wipers parked at the base of the screen + real mirror glass
+  wipers(root, M, c.fb - 0.05, d.belt + BB + 0.015, chalf - 0.06, 0.5);
+  mirrorGlass(root, M, c.fb - 0.16, d.belt + BB + 0.07, chalf + 0.035);
 
   // soft contact shadow (traffic moves faster than the shadow map refreshes)
   if (!blobTex) blobTex = radialTexture("rgba(0,0,0,0.62)", "rgba(0,0,0,0)", 64);
