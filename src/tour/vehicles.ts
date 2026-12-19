@@ -898,7 +898,7 @@ export function buildRoadCar(M: Mats, kind: RoadCarKind, colorHex: number): Road
     rbox(root, 0.09, 0.075, 0.15, paint, c.fb - 0.16, d.belt + BB + 0.085, s * (chalf + 0.13), 0.025, { cast: false });
   }
   // number plates
-  const plate = new THREE.MeshBasicMaterial({ map: plateTexture(`AUR ${1000 + (colorHex % 8999)}`), toneMapped: true });
+  const plate = new THREE.MeshBasicMaterial({ map: plateTexture(`DKU ${1000 + (colorHex % 8999)}`), toneMapped: true });
   const fpX = edgeX(d.body, yIntake, true) + BB + 0.012;
   const front = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.11), plate);
   front.position.set(fpX, yIntake, 0);

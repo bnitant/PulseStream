@@ -902,20 +902,6 @@ export function planeMesh(
   return m;
 }
 
-/** Emissive strip/panel used for cove lights. */
-export function stripLight(
-  parent: THREE.Object3D,
-  w: number,
-  d: number,
-  x: number,
-  y: number,
-  z: number,
-  mat: THREE.Material = materialCache.ledWarm,
-  ry = 0,
-) {
-  return box(parent, w, 0.02, d, mat, x, y, z, { cast: false, receive: false, ry });
-}
-
 export const materialCache = createMaterials();
 
 /** A point light with a soft falloff. Used sparingly. */

@@ -91,39 +91,6 @@ export function finishFloor(
   return m;
 }
 
-export function wallPanel(
-  _ctx: Ctx,
-  parent: THREE.Object3D,
-  xMin: number,
-  xMax: number,
-  yMin: number,
-  yMax: number,
-  z: number,
-  zThick = 0.02,
-  mat: THREE.Material = materialCache.walnut,
-) {
-  return box(parent, xMax - xMin, yMax - yMin, zThick, mat, (xMin + xMax) / 2, (yMin + yMax) / 2, z, {
-    cast: false,
-    receive: true,
-  });
-}
-
-export function frontPanelZ(
-  _ctx: Ctx,
-  parent: THREE.Object3D,
-  x: number,
-  yMin: number,
-  yMax: number,
-  zMin: number,
-  zMax: number,
-  mat: THREE.Material = materialCache.walnut,
-) {
-  return box(parent, 0.02, yMax - yMin, zMax - zMin, mat, x, (yMin + yMax) / 2, (zMin + zMax) / 2, {
-    cast: false,
-    receive: true,
-  });
-}
-
 /** Small recessed downlight: dark trim ring with a warm emissive core. */
 export function downlight(_ctx: Ctx, parent: THREE.Object3D, x: number, ceilY: number, z: number, r = 0.07) {
   const g = group(parent, x, ceilY, z);

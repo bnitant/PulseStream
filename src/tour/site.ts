@@ -314,7 +314,9 @@ function flowerBed(
 
 function steppingPath(ctx: Ctx, pts: [number, number][], w = 0.95, d = 0.55) {
   const expanded: [number, number][] = [];
-  const spacing = Math.max(0.64, d + 0.14);
+  // Perfect alignment: stones sit exactly on the path line (no zig-zag jitter),
+  // on a strict pitch of d + 140 mm, each stone rotated to the path direction.
+  const spacing = d + 0.14;
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i];
     const [bx, bz] = pts[i + 1];
@@ -326,9 +328,58 @@ function steppingPath(ctx: Ctx, pts: [number, number][], w = 0.95, d = 0.55) {
     const [nx, nz] = expanded[Math.min(i + 1, expanded.length - 1)];
     const [px, pz] = expanded[Math.max(i - 1, 0)];
     const ry = Math.atan2(nx - px, nz - pz);
-    const side = i % 2 ? 0.055 : -0.04;
-    lowBox(ctx, w, 0.035, d, ctx.mats.stone, x + Math.cos(ry) * side, 0.045, z - Math.sin(ry) * side, ry);
+    lowBox(ctx, w, 0.035, d, ctx.mats.stone, x, 0.045, z, ry);
   });
+}
+
+/**
+ * Perfect entrance walkway: individual 600 × 400 mm paver blocks on a strict
+ * 610 × 410 mm pitch (10 mm joints), every block snapped to the grid so the
+ * joints form continuous straight lines gate → porch. A dark grout base shows
+ * through the joints; per-block tone variation is deterministic (seeded), so
+ * the pattern is identical on every load. Brass expansion lines sit exactly
+ * on joint lines every 5 rows (2.05 m).
+ */
+function perfectPaverWalkway(ctx: Ctx, x0: number, x1: number, z0: number, z1: number, y: number) {
+  const cols = Math.max(1, Math.round((x1 - x0) / 0.6));
+  const rows = Math.max(1, Math.round((z1 - z0) / 0.4));
+  const PITCH_X = (x1 - x0) / cols;
+  const PITCH_Z = (z1 - z0) / rows;
+  const BLOCK_W = Math.max(0.1, PITCH_X - 0.014);
+  const BLOCK_D = Math.max(0.1, PITCH_Z - 0.014);
+  const BLOCK_H = 0.035;
+  const startX = x0 + PITCH_X / 2;
+  const startZ = z0 + PITCH_Z / 2;
+  // Grout base (visible in the 10 mm joints)
+  plane(ctx, new THREE.MeshStandardMaterial({ color: 0x6f675a, roughness: 1 }), x0, x1, z0, z1, y - 0.006);
+  const geo = new THREE.BoxGeometry(BLOCK_W, BLOCK_H, BLOCK_D);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, envMapIntensity: 0.25 });
+  const inst = new THREE.InstancedMesh(geo, mat, cols * rows);
+  inst.name = "entrance paver blocks — 600×400 on strict grid";
+  const dummy = new THREE.Object3D();
+  const rnd = makeRng(2024);
+  const base = new THREE.Color(0xded7c9);
+  const tint = new THREE.Color();
+  let idx = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      dummy.position.set(startX + c * PITCH_X, y + BLOCK_H / 2, startZ + r * PITCH_Z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      inst.setMatrixAt(idx, dummy.matrix);
+      // Subtle deterministic tone variation per block (±4%)
+      const v = 0.96 + rnd() * 0.08;
+      tint.copy(base).multiplyScalar(v);
+      inst.setColorAt(idx, tint);
+      idx++;
+    }
+  }
+  inst.count = idx;
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  inst.receiveShadow = true;
+  ctx.root.add(inst);
+  return { startX, startZ, cols, rows, PITCH_X, PITCH_Z };
 }
 
 /* ------------------------------------------------------------------ */
@@ -573,15 +624,14 @@ function buildGarden(ctx: Ctx) {
     cyl(ctx.root, 0.27, 0.27, 0.025, M.charcoal, 6.57, 0.45, pz, { rz: Math.PI / 2, seg: 24, cast: false });
     ctx.world.box(6.18, 6.58, pz - 0.48, pz + 0.48, 0, 0.82, "AC condenser");
   }
-  // Stepping stones sit only on the lawn (never on the driveway or in a flower bed):
-  // one straight walk from the drive kerb to the jhula, and a second from the house side.
-  for (const px of [-1.42, -2.22, -3.02, -3.82, -4.62]) lowBox(ctx, 0.62, 0.03, 0.5, M.stone, px, 0.016, 9.4);
-  for (const [px, pz] of [
-    [-1.42, 6.6],
-    [-2.1, 6.85],
-    [-2.76, 7.1],
-    [-3.4, 7.36],
-  ] as [number, number][]) lowBox(ctx, 0.62, 0.03, 0.46, M.stone, px, 0.016, pz, 0.36);
+  // Garden stepping-stone blocks: arranged on straight lawn axes completely clear
+  // of the entrance walkway (kerb at x = -0.74), flower beds and the jhula stone pad.
+  // 1) Main garden approach from the entrance kerb straight west to the jhula pad (z = 8.10)
+  for (const px of [-1.26, -1.98]) lowBox(ctx, 0.6, 0.03, 0.5, M.stone, px, 0.016, 8.1);
+  // 2) South lawn walk between the hibiscus bed and front marigold bed (z = 11.76)
+  for (const px of [-1.26, -1.98, -2.7, -3.42, -4.14, -4.86]) lowBox(ctx, 0.6, 0.03, 0.5, M.stone, px, 0.016, 11.76);
+  // 3) North lawn walk from the entrance kerb to the moon-garden water basin (z = 3.55)
+  for (const px of [-1.26, -1.98, -2.7, -3.42]) lowBox(ctx, 0.6, 0.03, 0.5, M.stone, px, 0.016, 3.55);
   // layered flower beds
   flowerBed(ctx, PX0 + 0.62, PX0 + 1.42, sz(57), sz(86), PALETTES.rose, 11, 17, 0.6);
   flowerBed(ctx, PX0 + 1.25, sx(28) - 0.5, sz(86), sz(89.4), PALETTES.marigold, 12, 20, 0.48);
@@ -603,30 +653,9 @@ function buildGarden(ctx: Ctx) {
   jhula(ctx, gjx, gjz, 0.0, Math.PI / 2, 2.2, 0.92, true, true);
   const apron = mesh(ctx.root, new THREE.CylinderGeometry(2.35, 2.42, 0.055, 44), M.stone, gjx, 0.03, gjz, { cast: false });
   apron.receiveShadow = true;
-  // Two teak benches sit in a gentle arc behind the swing (west side after its 180°
-  // turn), angled inward so both face the seat while the central approach stays open.
-  for (const side of [-1, 1]) {
-    const angle = 0.62;
-    const radius = 2.72;
-    const bx = gjx - Math.cos(angle) * radius;
-    const bz = gjz + side * Math.sin(angle) * radius;
-    const ry = Math.atan2(-(gjx - bx), -(gjz - bz));
-    const bg = group(ctx.root, bx, 0.03, bz, ry, "garden bench");
-    rbox(bg, 1.3, 0.09, 0.44, M.teak, 0, 0.44, 0, 0.03, { cast: true });
-    rbox(bg, 1.3, 0.38, 0.07, M.teak, 0, 0.68, 0.2, 0.03, { rx: -0.14, cast: false });
-    for (const s of [-1, 1]) box(bg, 0.07, 0.4, 0.4, M.stoneDark, s * 0.5, 0.21, 0, { cast: true });
-    ctx.world.boxFromObject(bg, 0, "garden bench");
-  }
-  // stepping stones from the drive kerb to the swing and on to the house
-  for (const [px, pz] of [
-    [gjx - 0.1, gjz - 3.4],
-    [gjx - 0.2, gjz - 4.2],
-    [gjx - 0.3, gjz - 5.0],
-    [gjx - 0.4, gjz - 5.8],
-    [-1.6, 10.6],
-    [-0.9, 10.9],
-    [-0.2, 11.1],
-  ] as [number, number][]) lowBox(ctx, 0.66, 0.03, 0.5, M.stone, px, 0.016, pz, 0.02);
+  // Keep the lawn behind the garden swing and the front wall open and uncluttered.
+  // Straight stepping-stone link from the north edge of the jhula pad to the moon-garden basin
+  for (const pz of [5.32, 4.64]) lowBox(ctx, 0.56, 0.03, 0.5, M.stone, gjx, 0.016, pz, 0);
   // clipped hedge corners around the swing, with rose clusters
   for (const [bx, bz] of [
     [gjx - 2.5, gjz - 2.6],
@@ -637,15 +666,18 @@ function buildGarden(ctx: Ctx) {
     ball(ctx.root, 0.34, M.hedge, bx, 0.24, bz, { sx: 1.15, sy: 0.8, sz: 0.95, seg: 12, cast: true });
     ctx.world.box(bx - 0.38, bx + 0.38, bz - 0.32, bz + 0.32, 0, 0.55, "garden hedge");
   }
-  // moon-garden sculptural basin & stone bench (adds a garden focal point)
-  const basin = group(ctx.root, sx(21.5), 0.0, sz(72));
+  // moon-garden sculptural basin centred cleanly in the north lawn pocket (clear of jhula pad & flower beds)
+  const basinX = -4.85;
+  const basinZ = 3.55;
+  const basin = group(ctx.root, basinX, 0.0, basinZ);
   cyl(basin, 0.72, 0.78, 0.42, M.stone, 0, 0.21, 0, { seg: 34 });
   cyl(basin, 0.62, 0.62, 0.04, M.water, 0, 0.39, 0, { seg: 34, cast: false });
-  ctx.world.box(sx(21.5) - 0.78, sx(21.5) + 0.78, sz(72) - 0.78, sz(72) + 0.78, 0, 0.45, "basin");
-  const bench = group(ctx.root, -1.45, 0, 7.75, Math.PI / 2);
-  rbox(bench, 1.5, 0.1, 0.46, M.stone, 0, 0.45, 0, 0.04);
-  for (const s of [-1, 1]) box(bench, 0.2, 0.42, 0.38, M.stoneDark, s * 0.5, 0.21, 0, { cast: false });
-  ctx.world.box(-1.7, -1.2, 6.98, 8.52, 0, 0.5, "garden bench");
+  ctx.world.box(basinX - 0.78, basinX + 0.78, basinZ - 0.78, basinZ + 0.78, 0, 0.45, "basin");
+  // stone bench seated neatly north of the jhula stepping-stone axis, well clear of the walkway kerb
+  const bench = group(ctx.root, -1.48, 0, 6.75, Math.PI / 2);
+  rbox(bench, 1.4, 0.1, 0.46, M.stone, 0, 0.45, 0, 0.04);
+  for (const s of [-1, 1]) box(bench, 0.2, 0.42, 0.38, M.stoneDark, s * 0.46, 0.21, 0, { cast: false });
+  ctx.world.box(-1.72, -1.24, 6.02, 7.48, 0, 0.5, "garden bench");
   // trees: frangipani near the jhula, mangos and neem at the edges
   tree(ctx, sx(2.7), sz(84.2), 1.0, "frangipani");
   tree(ctx, sx(2.5), sz(56.4), 0.92, "mango");
@@ -657,22 +689,22 @@ function buildGarden(ctx: Ctx) {
   tree(ctx, 8.45, -12.9, 0.9, "ashoka");
   tree(ctx, sx(57.2), sz(27.5), 0.9, "ashoka");
   tree(ctx, -8.45, -5.6, 0.85, "ashoka");
-  // potted plants framing the entrance, kept clear of the door axis
-  pottedPlant(ctx, ctx.root, -0.95, 0.02, 2.9, 1.28, M.stoneDark, 0);
-  pottedPlant(ctx, ctx.root, 2.55, 0.02, 2.9, 1.2, M.stone, 0);
-  pottedPlant(ctx, ctx.root, -0.8, 0.02, 2.05, 0.9, M.terracotta, 2);
-  pottedPlant(ctx, ctx.root, 2.25, 0.02, 2.1, 0.9, M.terracotta, 2);
+  // potted plants symmetrically flanking the entrance canopy & porch steps, completely clear of the walkway & kerbs
+  pottedPlant(ctx, ctx.root, -1.55, 0.02, 2.7, 1.24, M.stoneDark, 0);
+  pottedPlant(ctx, ctx.root, 2.16, 0.02, 2.7, 1.24, M.stone, 0);
+  pottedPlant(ctx, ctx.root, -1.02, 0.02, 2.08, 0.9, M.terracotta, 2);
+  pottedPlant(ctx, ctx.root, 1.62, 0.02, 2.08, 0.9, M.terracotta, 2);
   // sculptural name plate at the gate pier
   box(ctx.root, 0.34, 0.2, 0.025, M.brass, sx(27) - 0.1, 1.58, sz(88.0) - 0.02, { cast: false });
   // colliders for pots blocking paths
-  ctx.world.box(-1.19, -0.71, 2.66, 3.14, 0, 0.6, "planter");
-  ctx.world.box(2.31, 2.79, 2.66, 3.14, 0, 0.6, "planter");
-  // Grounded garden bollard path lamps: base plinth, bronze stem, enclosed glowing glass cylinder, brass dome cap ON TOP
+  ctx.world.box(-1.79, -1.31, 2.46, 2.94, 0, 0.6, "planter");
+  ctx.world.box(1.92, 2.4, 2.46, 2.94, 0, 0.6, "planter");
+  // Grounded garden bollard path lamps: tucked cleanly outside flower beds & blocks
   for (const [lx, lz] of [
-    [sx(21.0), sz(83.0)],
-    [sx(20.6), sz(61.0)],
-    [sx(26.2), sz(86.8)],
-    [sx(17.5), sz(85.2)],
+    [-2.74, 11.28],
+    [-2.87, 4.12],
+    [-1.16, 12.2],
+    [-3.81, 12.2],
   ] as [number, number][]) {
     cyl(ctx.root, 0.09, 0.1, 0.04, M.stoneDark, lx, 0.04, lz, { seg: 16, cast: false });
     cyl(ctx.root, 0.042, 0.046, 0.4, M.brassDark, lx, 0.26, lz, { seg: 14, cast: false });
@@ -777,19 +809,28 @@ function buildDriveway(ctx: Ctx) {
   const gateZ = sz(88) + 0.2;
   const pathX0 = gapLeft();
   const pathX1 = gapRight();
-  plane(ctx, G.pavers, pathX0, pathX1, hz(44) + 0.1, gateZ, 0.03);
-  // stone kerbs both sides of the main entry drive
+  const walkZ0 = hz(44) + 0.1;
+  // Perfect blocks: individual 600×400 pavers on a strict grid (replaces the
+  // stretched texture plane, whose blocks drifted and never lined up).
+  const grid = perfectPaverWalkway(ctx, pathX0, pathX1, walkZ0, gateZ, 0.03);
+  // stone kerbs both sides of the main entry drive — continuous, perfectly straight,
+  // their inner faces exactly on the paver grid edges
   for (const x of [pathX0 - 0.07, pathX1 + 0.07]) {
-    lowBox(ctx, 0.12, 0.075, gateZ - hz(44) - 0.5, M.stoneDark, x, 0.02, (gateZ + hz(44)) / 2 + 0.15);
+    lowBox(ctx, 0.12, 0.075, gateZ - walkZ0 - 0.5, M.stoneDark, x, 0.02, (gateZ + walkZ0) / 2 + 0.15);
   }
-  // central darker inlay strip and brass expansion lines
-  lowBox(ctx, 0.38, 0.012, gateZ - hz(44) - 0.9, M.stoneDark, (pathX0 + pathX1) / 2, 0.034, (gateZ + hz(44)) / 2 + 0.2);
-  for (let i = 0; i < 6; i++) {
-    lowBox(ctx, (pathX1 - pathX0) - 0.3, 0.012, 0.035, M.brass, (pathX0 + pathX1) / 2, 0.034, 4.2 + i * 1.5);
+  // central darker inlay strip — exactly centred on the walkway axis
+  lowBox(ctx, 0.38, 0.012, gateZ - walkZ0 - 0.9, M.stoneDark, (pathX0 + pathX1) / 2, 0.068, (gateZ + walkZ0) / 2 + 0.2);
+  // brass expansion lines — snapped to paver joint lines every 5 rows (2.05 m)
+  for (let i = 1; i < grid.rows / 5; i++) {
+    const jointZ = grid.startZ + i * 5 * grid.PITCH_Z - grid.PITCH_Z / 2;
+    lowBox(ctx, (pathX1 - pathX0) - 0.3, 0.012, 0.035, M.brass, (pathX0 + pathX1) / 2, 0.068, jointZ);
   }
   // entry apron, parking court AND full-width paved vehicle drive straight out through big car gate G2!
-  plane(ctx, G.paving, sx(36) - 0.1, sx(58), sz(56), sz(84), 0.028);
-  plane(ctx, G.pavers, pathX1 + 0.05, sx(36) - 0.05, sz(56) + 0.2, sz(84) - 0.1, 0.032);
+  // Parking court: same perfect-block treatment as the entrance walkway, on a strict 600×400 grid.
+  perfectPaverWalkway(ctx, sx(36) - 0.1, sx(58), sz(56), sz(84), 0.028);
+  // Edged soil planter bed for the ornamental grasses separating walkway from parking court
+  box(ctx.root, 0.36, 0.05, 8.0, M.stoneDark, (pathX1 + 0.13 + sx(36) - 0.1) / 2, 0.025, 7.45, { cast: false });
+  box(ctx.root, 0.28, 0.055, 7.88, M.soil, (pathX1 + 0.13 + sx(36) - 0.1) / 2, 0.032, 7.45, { cast: false });
   // Smooth paver vehicle apron: parking court -> boundary line, then a low crossing apron
   // laid over the footpath and dropped kerb so cars can drive straight in from the avenue.
   plane(ctx, G.paving, sx(36), sx(57.5), sz(84) - 0.1, PZ1, 0.028);
@@ -803,12 +844,14 @@ function buildDriveway(ctx: Ctx) {
   // rear stone edge along north of parking court only (leaving south side open to G2 for cars!)
   lowBox(ctx, sx(58) - (sx(36) - 0.15), 0.05, 0.12, M.stone, (sx(36) - 0.15 + sx(58)) / 2, 0.02, sz(56));
   // bay lines – three generous bays, vehicles nose towards the carport wall
+  // (raised to sit proud of the new 35 mm paver blocks, top at 0.063)
   for (const bx of [2.0, 4.32, 6.72, 8.38]) {
-    lowBox(ctx, 0.045, 0.012, 6.25, G.bayLine, bx, 0.037, 6.75);
+    lowBox(ctx, 0.045, 0.012, 6.25, G.bayLine, bx, 0.067, 6.75);
   }
-  lowBox(ctx, 6.38, 0.012, 0.045, G.bayLine, 5.19, 0.037, 3.62);
-  // planting strip between driveway and court, with low ornamental grasses
-  for (let i = 0; i < 6; i++) ball(ctx.root, 0.28, M.leafLight, sx(35) + 0.1, 0.16, 4.0 + i * 1.25, { sx: 0.7, sy: 0.8, sz: 1.25, seg: 10 });
+  lowBox(ctx, 6.38, 0.012, 0.045, G.bayLine, 5.19, 0.067, 3.62);
+  // planting strip between driveway and court, with low ornamental grasses centred in the soil strip
+  const stripX = (pathX1 + 0.13 + sx(36) - 0.1) / 2;
+  for (let i = 0; i < 6; i++) ball(ctx.root, 0.26, M.leafLight, stripX, 0.16, 4.1 + i * 1.32, { sx: 0.65, sy: 0.82, sz: 1.25, seg: 10 });
 }
 
 function gapLeft() {
@@ -940,29 +983,27 @@ function buildTerrace(ctx: Ctx) {
   const lawnZ1 = hz(38.0);
   box(ctx.root, lawnX1 - lawnX0 + 0.16, 0.035, lawnZ1 - lawnZ0 + 0.16, M.stoneDark, (lawnX0 + lawnX1) / 2, F2 + 0.03, (lawnZ0 + lawnZ1) / 2, { cast: false });
   plane(ctx, groundMats().lawn, lawnX0, lawnX1, lawnZ0, lawnZ1, F2 + 0.052);
-  // flower pots along the parapet and around the jhula
+  // Flower pots neatly aligned inside the parapets (zero wall clipping) and cleanly framing the terrace gate (D20)
   const pots: [number, number, number, number][] = [
-    [hx(2.2), hz(43.2), 1.05, 2],
-    [hx(12.9), hz(43.4), 0.95, 2],
-    [hx(28.4), hz(43.3), 1.0, 2],
-    [hx(38.0), hz(43.2), 1.05, 2],
-    [hx(2.3), hz(22.2), 0.95, 0],
-    [hx(15.2), hz(7.2), 0.9, 2],
-    [hx(30.0), hz(22.0), 0.95, 2],
-    [hx(38.4), hz(19.2), 1.0, 2],
-    [hx(14.8), hz(26.0), 0.0, 2],
+    // South parapet row — evenly spaced, clear of the inner parapet wall (z = 1.34)
+    [hx(2.5), hz(42.1), 1.0, 2],
+    [hx(13.0), hz(42.1), 0.95, 2],
+    [hx(27.5), hz(42.1), 0.95, 2],
+    [hx(37.5), hz(42.1), 1.0, 2],
+    // West, north-west & east parapet accents
+    [hx(1.8), hz(22.0), 0.95, 0],
+    [hx(1.6), hz(4.8), 0.9, 2],
+    [hx(38.2), hz(19.2), 1.0, 2],
+    // Two matching flowerpots flanking the D20 terrace gate opening (x 0.61..1.83),
+    // seated squarely on the terrace floor against the mumty north wall — symmetric
+    // about the door, clear of the door swing, the stairwell and both walkways.
+    [0.3, hz(24) - 0.36, 1.02, 2],
+    [hx(26) + 0.3, hz(24) - 0.36, 1.02, 2],
   ];
   for (const [px, pz, sc, style] of pots) {
-    if (sc > 0) pottedPlant(ctx, ctx.root, px, F2 + 0.02, pz, sc, style === 2 ? M.terracotta : M.stone, style);
-  }
-  // Keep the east corner free for the path to the listening lounge.
-  for (const [px, pz] of [
-    [hx(18) - 0.35, hz(24) - 0.3],
-  ] as [number, number][]) {
-    cyl(ctx.root, 0.26, 0.2, 0.55, M.brassDark, px, F2 + 0.3, pz, { seg: 22, cast: true });
-    for (let k = 0; k < 7; k++) ball(ctx.root, 0.15, k % 2 ? M.leaf : M.leafLight, px + Math.cos(k * 1.7) * 0.16, F2 + 0.66 + k * 0.14, pz + Math.sin(k * 1.7) * 0.16, { sy: 0.75, seg: 9, cast: false });
-    for (let k = 0; k < 6; k++) ball(ctx.root, 0.05, new THREE.MeshStandardMaterial({ color: k % 2 ? 0xe8b1b9 : 0xb8324a, roughness: 0.85 }), px + Math.cos(k * 2.1) * 0.22, F2 + 0.72 + k * 0.15, pz + Math.sin(k * 2.1) * 0.22, { seg: 8, cast: false });
-    ctx.world.box(px - 0.3, px + 0.3, pz - 0.3, pz + 0.3, F2, F2 + 0.6, "terrace planter");
+    pottedPlant(ctx, ctx.root, px, F2 + 0.02, pz, sc, style === 2 ? M.terracotta : M.stone, style);
+    const r = 0.21 * sc;
+    ctx.world.box(px - r, px + r, pz - r, pz + r, F2, F2 + 0.55 * sc, "terrace planter");
   }
   // ambient warm string lights along the jhula pergola already built inside jhula()
   pointLight(ctx.root, 0xffc991, 5.5, 6.0, hx(8.0), F2 + 2.3, hz(35.0), 2);

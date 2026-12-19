@@ -20,8 +20,18 @@ export type StepSurface = "indoor" | "outdoor" | "stairs" | "snow";
 
 export interface LoungePose { nearSeat: boolean; nearTablet: boolean; seated: boolean; nearSwing: SwingRide["id"] | null; riding: SwingRide["id"] | null; nearTelescope: boolean; telescopeOpen: boolean; telescopeIndex: number; telescopeName: string; telescopeZoom: number; snowPlay: boolean }
 
-/** West → east across the sky, so the arrows sweep the telescope along the arc. */
+/**
+ * West → east across the sky, so the arrows sweep the telescope along the arc.
+ * Gargantua (Interstellar) and the real galaxies come first — the telescope opens
+ * on the highest body, which is Gargantua — then the original planets & Moon.
+ */
 export const TELESCOPE_TARGETS = [
+  { name: "Gargantua", object: "gargantua" },
+  { name: "Andromeda Galaxy", object: "galaxy-andromeda" },
+  { name: "Whirlpool Galaxy", object: "galaxy-whirlpool" },
+  { name: "Sombrero Galaxy M104", object: "galaxy-sombrero" },
+  { name: "Orion Nebula M42", object: "galaxy-orion" },
+  { name: "Planet Earth", object: "earth" },
   { name: "Mercury", object: "planet-mercury" },
   { name: "Venus", object: "planet-venus" },
   { name: "Mars", object: "planet-mars" },
@@ -31,6 +41,16 @@ export const TELESCOPE_TARGETS = [
   { name: "Uranus", object: "planet-uranus" },
   { name: "Neptune", object: "planet-neptune" },
 ] as const;
+
+/** Real-data captions shown in the telescope eyepiece for the deep-sky objects, Earth & Gargantua. */
+export const TELESCOPE_INFO: Record<string, { sub: string; fact: string }> = {
+  gargantua: { sub: "Interstellar black hole · 100M solar masses", fact: "Raymarched gravitational lensing: light from behind bends over & under the shadow while Doppler beaming makes the approaching left crescent blaze white-hot." },
+  "galaxy-andromeda": { sub: "M31 · Inclined spiral · 2.54M light-years · 1T stars", fact: "Nearest large spiral galaxy — visible to the naked eye. Orbits continuously around its core while approaching the Milky Way at 110 km/s." },
+  "galaxy-whirlpool": { sub: "M51 · Grand-design spiral · 23M light-years", fact: "Revolving with companion galaxy NGC 5195 along a glowing tidal bridge — its spiral arms swirl in real differential orbital motion." },
+  "galaxy-sombrero": { sub: "M104 · Edge-on spiral · 29.3M light-years · 800B stars", fact: "The famous Sombrero: a brilliant bulging core wrapped in a thick dark dust lane, ringed by roughly 2,000 globular star clusters." },
+  "galaxy-orion": { sub: "M42 · Emission nebula · 1,344 light-years · 24 ly wide", fact: "A stellar nursery where new suns are being born — the pink glow is hydrogen gas lit by the young Trapezium star cluster at its heart." },
+  earth: { sub: "Earth · Our home planet · 12,742 km across", fact: "The only world known to harbour life — 71% ocean under a thin blue atmosphere. Watch the Blue Marble rotate in real time." },
+};
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3.2;
 
@@ -636,6 +656,16 @@ export class TourEngine {
     if (!this.telescopeOpen) return;
     this.telescopeIndex = (this.telescopeIndex + dir + TELESCOPE_TARGETS.length) % TELESCOPE_TARGETS.length;
     this.telescopeZoom = 1;
+    this.built.sky.resetBody(TELESCOPE_TARGETS[this.telescopeIndex].object);
+    this.publishLoungePose();
+  }
+
+  /** Jump straight to any target from the clickable telescope options. */
+  selectTelescopeTarget(index: number) {
+    if (!this.telescopeOpen) return;
+    this.telescopeIndex = ((index % TELESCOPE_TARGETS.length) + TELESCOPE_TARGETS.length) % TELESCOPE_TARGETS.length;
+    this.telescopeZoom = 1;
+    this.built.sky.resetBody(TELESCOPE_TARGETS[this.telescopeIndex].object);
     this.publishLoungePose();
   }
 

@@ -1,7 +1,7 @@
 # Third-party notices
 
-This project embeds a small set of real texture maps alongside its procedural art.
-All textures were resized and colour-graded for the single-file web build.
+This project embeds real texture maps and sky/planet images alongside its procedural art.
+Texture maps are resized and colour-graded for the Vite web build.
 
 ## TheWizardsCode / Textures
 
@@ -22,7 +22,7 @@ All textures were resized and colour-graded for the single-file web build.
 - License: CC0 1.0 Universal (public domain dedication).
 - File used: `oak_veneer_01_diff_1k.jpg`, colour-graded into
   `wood-walnut.jpg`, `wood-walnut-dark.jpg`, `wood-teak.jpg`, `wood-oak.jpg`,
-  `floor-warm.jpg`, `floor-pale.jpg` and `floor-dark.jpg` in `src/assets/tex/`.
+  `floor-pale.jpg` and `floor-dark.jpg` in `src/assets/tex/`.
 - Additional CC0 PBR sets, resized for the inline build:
   - `asphalt_03` → `asphalt.jpg`, `asphalt-n.jpg`, `asphalt-r.jpg`
   - `concrete_floor_worn_02` → `concrete-floor.jpg`, `concrete-floor-n.jpg`, `concrete-floor-r.jpg`

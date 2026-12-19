@@ -324,15 +324,18 @@ function lantern(ctx: Ctx, x: number, y: number, z: number, s = 1) {
   mesh(g, new THREE.TorusGeometry(0.06, 0.008, 6, 16), M.brassDark, 0, 0.45, 0, { cast: false });
 }
 
-/** Lantern hung on a rod from a beam; topY is the underside of the beam. */
+/** Lantern hung on a rod from a beam with a ceiling rose and flared brass shade hood. */
 function pendantLantern(ctx: Ctx, x: number, topY: number, z: number, drop = 0.45) {
   const M = ctx.mats;
   const g = group(ctx.root, x, topY, z);
-  cyl(g, 0.006, 0.006, drop, M.brassDark, 0, -drop / 2, 0, { seg: 6, cast: false });
-  box(g, 0.2, 0.025, 0.2, M.brassDark, 0, -drop, 0, { cast: false });
-  for (const a of [-1, 1]) for (const b of [-1, 1]) box(g, 0.014, 0.28, 0.014, M.brassDark, a * 0.09, -drop - 0.15, b * 0.09, { cast: false });
-  box(g, 0.2, 0.025, 0.2, M.brassDark, 0, -drop - 0.3, 0, { cast: false });
-  cyl(g, 0.04, 0.05, 0.16, materialCache.bulb, 0, -drop - 0.15, 0, { seg: 10, cast: false, receive: false });
+  cyl(g, 0.048, 0.036, 0.022, M.brassDark, 0, -0.01, 0, { seg: 16, cast: false });
+  cyl(g, 0.007, 0.007, drop, M.brassDark, 0, -drop / 2, 0, { seg: 8, cast: false });
+  // Flared architectural brass shade hood seated squarely over the lantern frame
+  mesh(g, new THREE.ConeGeometry(0.175, 0.075, 24, 1, true), M.brassDark, 0, -drop + 0.022, 0, { cast: false });
+  box(g, 0.2, 0.022, 0.2, M.brassDark, 0, -drop, 0, { cast: false });
+  for (const a of [-1, 1]) for (const b of [-1, 1]) box(g, 0.014, 0.26, 0.014, M.brassDark, a * 0.09, -drop - 0.14, b * 0.09, { cast: false });
+  box(g, 0.2, 0.022, 0.2, M.brassDark, 0, -drop - 0.28, 0, { cast: false });
+  cyl(g, 0.042, 0.052, 0.15, materialCache.bulb, 0, -drop - 0.14, 0, { seg: 12, cast: false, receive: false });
 }
 
 function buildHouseLighting(ctx: Ctx) {
@@ -387,12 +390,12 @@ function buildHouseLighting(ctx: Ctx) {
 }
 
 function buildGardenLighting(ctx: Ctx) {
-  // bollards beside both stepping-stone walks
+  // bollards neatly lining the garden stepping-stone walks (outside kerbs, beds & jhula pad)
   for (const [bx, bz] of [
-    [-1.02, 9.05],
-    [-3.42, 8.98],
-    [-1.02, 6.2],
-    [-3.1, 6.62],
+    [-1.12, 8.68],
+    [-2.24, 8.68],
+    [-1.12, 11.28],
+    [-3.76, 11.28],
   ] as [number, number][]) bollard(ctx, bx, bz);
   const M = ctx.mats;
   // uplights under the garden trees
@@ -736,29 +739,58 @@ function buildTerraceLounge(ctx: Ctx) {
   const rugMat = new THREE.MeshStandardMaterial({ map: textures.rug("#8a7a63", "#e6d8be", "#4a4032", 1), roughness: 1 });
   planeMesh(ctx.root, 3, 2.5, rugMat, L.rug.x, F2 + 0.036, L.rug.z, -Math.PI / 2);
 
-  const x0 = 2.9, x1 = 5.4, z0 = -2.6, z1 = 0.9, h = 2.5;
+  // Properly framed sky-lounge shade pergola: symmetric around sofa, chair, table & fire bowl
+  const x0 = 2.82, x1 = 5.62, z0 = -2.35, z1 = 0.95, h = 2.52;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   for (const x of [x0, x1]) for (const z of [z0, z1]) {
+    box(ctx.root, 0.2, 0.08, 0.2, M.stoneDark, x, y + 0.04, z, { cast: false });
+    box(ctx.root, 0.14, 0.12, 0.14, M.brassDark, x, y + 0.14, z, { cast: false });
     box(ctx.root, 0.1, h, 0.1, M.teak, x, y + h / 2, z);
-    ctx.world.box(x - 0.055, x + 0.055, z - 0.055, z + 0.055, F2, y + h, "sky lounge post");
+    ctx.world.box(x - 0.1, x + 0.1, z - 0.1, z + 0.1, F2, y + h, "sky lounge post");
   }
-  for (const z of [z0, z1]) box(ctx.root, x1 - x0 + 0.4, 0.12, 0.1, M.teak, (x0 + x1) / 2, y + h + 0.02, z);
-  for (let i = 0; i < 11; i++) box(ctx.root, 0.05, 0.07, z1 - z0 + 0.5, M.teak, x0 + i * 0.25, y + h + 0.115, (z0 + z1) / 2);
-  box(ctx.root, x1 - x0 + 0.12, 0.1, 0.09, M.teak, (x0 + x1) / 2, y + h + 0.03, -1);
-  for (const x of [3.4, 4.2, 5]) pendantLantern(ctx, x, y + h - 0.02, -1, 0.26);
-  pointLight(ctx.root, 0xffdaae, 4.1, 4.8, 4.2, y + 1.98, -1);
-  festoon(ctx, new THREE.Vector3(5.9, F2 + 1.1, -4.25), new THREE.Vector3(5.9, F2 + 1.1, 1.15), 0.19, 11);
-  pottedPlant(ctx, ctx.root, 2.63, y, 0.5, 0.92, M.terracotta, 2);
-  ctx.world.box(2.46, 2.8, 0.33, 0.67, F2, F2 + 0.65, "lounge planter");
+  // Longitudinal side beams resting squarely on the 4 post heads
+  for (const x of [x0, x1]) box(ctx.root, 0.11, 0.12, z1 - z0 + 0.48, M.teak, x, y + h + 0.03, cz);
+  // Three transverse cross beams housed cleanly onto the side beams (middle beam directly over fire bowl)
+  for (const z of [z0, L.fire.z, z1]) box(ctx.root, x1 - x0 + 0.44, 0.12, 0.1, M.teak, cx, y + h + 0.03, z);
+  // Fifteen evenly spaced shade rafters spanning the whole pergola + recessed linen canopy shade over the fireplace lounge
+  const slats = 15;
+  for (let i = 0; i < slats; i++) {
+    const sx = x0 - 0.1 + (i / (slats - 1)) * (x1 - x0 + 0.2);
+    box(ctx.root, 0.05, 0.07, z1 - z0 + 0.52, M.teak, sx, y + h + 0.125, cz);
+  }
+  // Linen shade laid cleanly ON TOP of the rafter frame (rafter tops at y + h + 0.16),
+  // so no cross beam or rafter cuts in between the fabric anymore — every support now
+  // reads properly underneath the shade.
+  const shadeMat = new THREE.MeshStandardMaterial({ color: 0xebe3d3, roughness: 0.95, side: THREE.DoubleSide });
+  box(ctx.root, x1 - x0 - 0.06, 0.015, z1 - z0 + 0.06, shadeMat, cx, y + h + 0.2, cz, { cast: true });
+  // slim teak batten trim pinning the shade edges down onto the frame
+  for (const z of [cz - (z1 - z0) / 2, cz + (z1 - z0) / 2]) {
+    box(ctx.root, x1 - x0 + 0.02, 0.03, 0.05, M.teak, cx, y + h + 0.185, z, { cast: false });
+  }
+  // Three pendant lanterns hung cleanly from the middle cross beam, centre lantern centred over the fireplace
+  for (const x of [3.45, L.fire.x, 5.05]) pendantLantern(ctx, x, y + h - 0.03, L.fire.z, 0.26);
+  pointLight(ctx.root, 0xffdaae, 4.4, 5.2, L.fire.x, y + 1.84, L.fire.z);
+  festoon(ctx, new THREE.Vector3(5.88, F2 + 1.1, -4.25), new THREE.Vector3(5.88, F2 + 1.1, 1.15), 0.19, 11);
+  // Planter tucked neatly beside the SW corner post, clear of the path
+  pottedPlant(ctx, ctx.root, 2.46, y, 0.72, 0.92, M.terracotta, 2);
+  ctx.world.box(2.28, 2.64, 0.54, 0.9, F2, F2 + 0.65, "lounge planter");
 
   // Both seating builders register their own accurately rotated colliders.
   sofa(ctx, ctx.root, L.sofa.x, y, L.sofa.z, L.sofa.ry, 2.3, 0.9, M.linenWhite, M.velvetOlive, 3);
   loungeChair(ctx, ctx.root, 5, y, L.table.z, Math.PI / 2, M.linenWhite, M.teak);
-  rbox(ctx.root, 0.8, 0.06, 0.56, M.stone, L.table.x, y + 0.4, L.table.z, 0.02);
-  box(ctx.root, 0.66, 0.34, 0.42, M.teak, L.table.x, y + 0.2, L.table.z);
-  ctx.world.box(L.table.x - 0.4, L.table.x + 0.4, L.table.z - 0.28, L.table.z + 0.28, F2, F2 + 0.46, "sky lounge table");
-  cyl(ctx.root, 0.15, 0.11, 0.08, M.brassDark, L.fire.x, y + 0.47, L.fire.z, { seg: 24 });
+  // Coffee table shifted west so the fireplace hearth no longer sits inside the table
+  // base — bowl, ember bed and rim now stand clear beside it, nothing in between.
+  const tableX = 3.42;
+  rbox(ctx.root, 0.8, 0.06, 0.56, M.stone, tableX, y + 0.4, L.table.z, 0.02);
+  box(ctx.root, 0.66, 0.34, 0.42, M.teak, tableX, y + 0.2, L.table.z);
+  ctx.world.box(tableX - 0.4, tableX + 0.4, L.table.z - 0.28, L.table.z + 0.28, F2, F2 + 0.46, "sky lounge table");
+  // Fireplace hearth plinth, ember bed, brass fire bowl and wind-guard rim
+  cyl(ctx.root, 0.19, 0.2, 0.02, M.stoneDark, L.fire.x, y + 0.44, L.fire.z, { seg: 28, cast: false });
+  cyl(ctx.root, 0.15, 0.11, 0.08, M.brassDark, L.fire.x, y + 0.49, L.fire.z, { seg: 24 });
+  cyl(ctx.root, 0.132, 0.132, 0.015, M.charcoal, L.fire.x, y + 0.525, L.fire.z, { seg: 20, cast: false });
+  mesh(ctx.root, new THREE.TorusGeometry(0.15, 0.01, 8, 28), M.brass, L.fire.x, y + 0.532, L.fire.z, { rx: Math.PI / 2, cast: false });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa743, toneMapped: false });
-  const flames = group(ctx.root, L.fire.x, y + 0.51, L.fire.z, 0, "brass fire bowl");
+  const flames = group(ctx.root, L.fire.x, y + 0.535, L.fire.z, 0, "brass fire bowl");
   for (let i = 0; i < 5; i++) {
     const a = i * 1.3;
     mesh(flames, new THREE.ConeGeometry(0.03 + (i % 2) * 0.01, 0.11 + (i % 3) * 0.03, 8), flameMat,

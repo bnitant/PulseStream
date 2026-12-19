@@ -3,7 +3,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Compass, Menu, Music, RotateCc
 import TabletPlayer from "./TabletPlayer";
 import arrivalImage from "../assets/residence-arrival.jpg";
 import { STOPS } from "../tour/core";
-import { DEFAULT_FEEL, TourEngine, type Feel, type LoungePose } from "../tour/engine";
+import { DEFAULT_FEEL, TELESCOPE_INFO, TELESCOPE_TARGETS, TourEngine, type Feel, type LoungePose } from "../tour/engine";
 import { DEFAULT_ADJUST, type Adjust, type DayMode } from "../tour/world";
 import { Ambience } from "../tour/audio";
 import SceneDock, { type DockState } from "./SceneDock";
@@ -13,6 +13,17 @@ interface ExperienceProps {
   onHome: () => void;
   startAt: "arrival" | "skylounge" | null;
   onAutoStartConsumed?: () => void;
+}
+
+/** Diku brand mark — gold ring with the D monogram (matches the favicon & floor-plan seal). */
+function DikuMark({ size = 38 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="Diku">
+      <circle cx="24" cy="24" r="22.5" fill="rgba(20,17,14,0.45)" stroke="rgba(214,187,138,0.55)" strokeWidth="1" />
+      <circle cx="24" cy="24" r="17.4" fill="none" stroke="#d8bd93" strokeWidth="2.1" />
+      <text x="24" y="32.6" textAnchor="middle" fontSize="23" fontFamily="Georgia, 'Times New Roman', serif" fill="#e7d3ad">D</text>
+    </svg>
+  );
 }
 
 function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
@@ -119,6 +130,8 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
   // Menus show when a walk begins and whenever Esc is pressed; they tuck away while exploring.
   const [menuOpen, setMenuOpen] = useState(true);
   const [escHint, setEscHint] = useState(false);
+  // Telescope target picker: open with all options, collapses to the single name button on select.
+  const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
   const startedRef = useRef(false);
   const background = useRef<HTMLDivElement>(null);
   const tabletOpenRef = useRef(false);
@@ -289,6 +302,18 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
     stopRefs.current.get(activeStop)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   }, [activeStop]);
 
+  // Opening the telescope reveals every target option and starts the cosmic
+  // "music of the spheres"; selecting one collapses the list to the name button.
+  useEffect(() => {
+    if (pose.telescopeOpen) {
+      setScopeMenuOpen(true);
+      audioRef.current?.setTelescope(true);
+    } else {
+      setScopeMenuOpen(false);
+      audioRef.current?.setTelescope(false);
+    }
+  }, [pose.telescopeOpen]);
+
   // Moving hides the menus; Esc (or M) brings them back.
   useEffect(() => {
     if (!started) return;
@@ -435,16 +460,14 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
         />
         {started && (
           <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-48 bg-gradient-to-t from-black/65 via-black/20 to-transparent transition-opacity duration-300 ${menuOpen ? "opacity-100" : "opacity-0"}`}
+            className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-48 bg-gradient-to-t from-black/65 via-black/20 to-transparent transition-opacity duration-300 ${menuOpen && !pose.telescopeOpen ? "opacity-100" : "opacity-0"}`}
           />
         )}
 
         {/* top bar */}
         <header className={`pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between gap-4 px-5 pt-5 md:px-9 md:pt-7 ${hudFx}`}>
           <div className="pointer-events-auto flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d6bb8a]/70 bg-black/10 font-serif text-lg leading-none text-[#e7d3ad] backdrop-blur-sm">
-              A
-            </div>
+            <DikuMark size={38} />
             <div>
               <div className="hidden font-serif text-[19px] leading-none tracking-[0.24em] text-[#f8f2e8] min-[420px]:block md:text-[22px]">DIKU</div>
               <div className="mt-1.5 hidden text-[9px] uppercase tracking-[0.32em] text-[#ecdfca]/65 sm:block md:text-[10px]">
@@ -665,37 +688,86 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
             )}
 
             {pose.telescopeOpen && (
-              <div className="pointer-events-none absolute bottom-[max(96px,calc(env(safe-area-inset-bottom)+88px))] left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2">
-                <div className="rounded-full border border-white/10 bg-[#14110e]/70 px-3 py-1 text-center text-[8.5px] uppercase tracking-[0.18em] text-[#f1e7d8]/85 backdrop-blur-md">
+              <div className="pointer-events-none absolute bottom-[max(12px,calc(env(safe-area-inset-bottom)+10px))] left-1/2 z-40 flex w-[min(94vw,560px)] -translate-x-1/2 flex-col items-center gap-1.5">
+                {/* All available targets — open automatically; collapses to the single name button after picking */}
+                {scopeMenuOpen && (
+                  <div className="pointer-events-auto max-h-[42vh] w-full overflow-y-auto rounded-2xl border border-[#d8bd93]/25 bg-[#14110e]/65 p-2 shadow-[0_24px_70px_rgba(0,0,0,0.45)] backdrop-blur-md">
+                    <div className="flex items-center justify-between px-2 pb-1.5 pt-1">
+                      <span className="text-[9px] uppercase tracking-[0.28em] text-[#d8bd93]/80">Choose a target · {TELESCOPE_TARGETS.length} views</span>
+                      <button aria-label="Collapse target list" onClick={() => setScopeMenuOpen(false)} className="flex h-6 w-6 items-center justify-center rounded-full text-sm text-white/60 transition hover:bg-white/10 hover:text-white">×</button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                      {TELESCOPE_TARGETS.map((t, i) => {
+                        const info = TELESCOPE_INFO[t.object];
+                        const active = i === pose.telescopeIndex;
+                        return (
+                          <button
+                            key={t.object}
+                            onClick={() => { engineRef.current?.selectTelescopeTarget(i); setScopeMenuOpen(false); }}
+                            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${active ? "bg-[#e5d1ae]/90 text-[#1c1611] shadow-[0_8px_24px_rgba(216,189,147,0.2)]" : "text-[#f1e7d8]/90 hover:bg-white/10"}`}
+                          >
+                            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-bold tabular-nums ${active ? "bg-[#1c1611]/15 text-[#1c1611]" : "bg-[#d8bd93]/15 text-[#d8bd93]"}`}>{String(i + 1).padStart(2, "0")}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[11.5px] font-semibold leading-tight">{t.name}</span>
+                              {info && <span className={`block truncate text-[9px] leading-tight ${active ? "text-[#5a4a33]" : "text-white/55"}`}>{info.sub}</span>}
+                            </span>
+                            {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#7a5c2e]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Compact translucent fact line for deep-sky objects / Earth */}
+                {!scopeMenuOpen && (() => {
+                  const info = TELESCOPE_INFO[TELESCOPE_TARGETS[pose.telescopeIndex]?.object ?? ""];
+                  return info ? (
+                    <div className="pointer-events-none max-w-[460px] rounded-2xl border border-white/10 bg-[#14110e]/32 px-3.5 py-1.5 text-center backdrop-blur-sm">
+                      <div className="text-[9.5px] font-semibold text-[#d8bd93]">{info.sub}</div>
+                      <div className="mt-0.5 text-[9.5px] leading-snug text-white/75">{info.fact}</div>
+                    </div>
+                  ) : null;
+                })()}
+
+                <div className="rounded-full border border-white/10 bg-[#14110e]/30 px-3 py-0.5 text-center text-[8px] uppercase tracking-[0.18em] text-[#f1e7d8]/80 backdrop-blur-sm">
                   {(engineRef.current?.getTimeOfDay() ?? dock.mode) === "night"
                     ? coarse
-                      ? "Drag to turn the planet · pinch to zoom"
-                      : "Drag to turn the planet · scroll to zoom · R resets"
-                    : "The moon and planets come out at night — switch Scene to Night"}
+                      ? "Drag to turn · pinch to zoom · space sound on"
+                      : "Drag to turn · scroll to zoom · R resets · orbital sound on"
+                    : "Night reveals Gargantua, galaxies, Orion & Earth — switch Scene to Night"}
                 </div>
-                <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#d8bd93]/35 bg-[#14110e]/85 px-2 py-1.5 text-[#f1e7d8] shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-md">
-                  <button aria-label="Previous telescope target" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.cycleTelescope(-1)}>‹</button>
-                  <div className="min-w-[96px] text-center">
-                    <div className="text-[8px] uppercase tracking-[0.24em] text-[#d8bd93]/70">Telescope</div>
-                    <div className="truncate text-[12px] font-semibold tracking-[0.04em]">{pose.telescopeName}</div>
-                  </div>
-                  <button aria-label="Next telescope target" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.cycleTelescope(1)}>›</button>
-                  <span className="mx-1 h-6 w-px bg-white/15" />
-                  <button aria-label="Zoom out" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.zoomTelescope(1 / 1.35)}>−</button>
-                  <button aria-label="Reset zoom and rotation" title="Reset zoom and rotation" className="min-w-[46px] rounded-full px-1 py-1 text-center text-[11px] font-semibold tabular-nums transition hover:bg-white/10" onClick={() => engineRef.current?.resetTelescopeView()}>{pose.telescopeZoom.toFixed(1)}×</button>
-                  <button aria-label="Zoom in" className="flex h-9 w-9 items-center justify-center rounded-full text-lg transition hover:bg-white/10" onClick={() => engineRef.current?.zoomTelescope(1.35)}>+</button>
-                  <span className="mx-1 h-6 w-px bg-white/15" />
-                  <button aria-label="Close telescope" className="flex h-9 w-9 items-center justify-center rounded-full text-sm transition hover:bg-white/10" onClick={() => engineRef.current?.closeTelescope()}>×</button>
+
+                <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-[#d8bd93]/25 bg-[#14110e]/38 px-2 py-1 text-[#f1e7d8] shadow-[0_10px_30px_rgba(0,0,0,0.3)] backdrop-blur-md">
+                  <button aria-label="Previous telescope target" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg transition hover:bg-white/15" onClick={() => engineRef.current?.cycleTelescope(-1)}>‹</button>
+                  <button
+                    onClick={() => setScopeMenuOpen((o) => !o)}
+                    title="Choose a target"
+                    className="min-w-[122px] rounded-full px-2 py-0.5 text-center transition hover:bg-white/15"
+                  >
+                    <div className="text-[7.5px] uppercase tracking-[0.24em] text-[#d8bd93]/85">
+                      Telescope · {pose.telescopeIndex + 1}/{TELESCOPE_TARGETS.length} · {scopeMenuOpen ? "▲" : "▼"}
+                    </div>
+                    <div className="truncate text-[11.5px] font-semibold tracking-[0.04em]">{pose.telescopeName}</div>
+                  </button>
+                  <button aria-label="Next telescope target" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg transition hover:bg-white/15" onClick={() => engineRef.current?.cycleTelescope(1)}>›</button>
+                  <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" />
+                  <button aria-label="Zoom out" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg transition hover:bg-white/15" onClick={() => engineRef.current?.zoomTelescope(1 / 1.35)}>−</button>
+                  <button aria-label="Reset zoom and rotation" title="Reset zoom and rotation" className="min-w-[42px] shrink-0 rounded-full px-1 py-0.5 text-center text-[11px] font-semibold tabular-nums transition hover:bg-white/15" onClick={() => engineRef.current?.resetTelescopeView()}>{pose.telescopeZoom.toFixed(1)}×</button>
+                  <button aria-label="Zoom in" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg transition hover:bg-white/15" onClick={() => engineRef.current?.zoomTelescope(1.35)}>+</button>
+                  <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" />
+                  <button aria-label="Close telescope" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm transition hover:bg-white/15" onClick={() => engineRef.current?.closeTelescope()}>×</button>
                 </div>
               </div>
             )}
 
             {/* stops rail */}
-            <div
-              className={`absolute bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex ${hudFx} ${
-                coarse ? "left-[138px] right-3 md:left-[172px] md:right-8" : "left-0 right-0 justify-center px-4"
-              }`}
-            >
+            {!pose.telescopeOpen && (
+              <div
+                className={`absolute bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex ${hudFx} ${
+                  coarse ? "left-[138px] right-3 md:left-[172px] md:right-8" : "left-0 right-0 justify-center px-4"
+                }`}
+              >
               <div
                 className={`pointer-events-auto flex min-w-0 items-center gap-1 rounded-[22px] border border-white/15 bg-[#14110e]/65 p-1.5 shadow-[0_20px_60px_rgba(0,0,0,0.38)] backdrop-blur-xl ${
                   coarse ? "flex-1" : "w-full max-w-[min(940px,94vw)]"
@@ -740,6 +812,7 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
                 </button>
               </div>
             </div>
+            )}
 
             {coarse && !pose.seated && !pose.riding && !pose.telescopeOpen && (
               <Joystick
@@ -757,8 +830,8 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
         {engineRequested && loading && !ready && !error && (
           <div className="absolute inset-0 z-[60] flex items-center justify-center bg-[#14110e]/78 px-6 text-center">
             <div className="reveal">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#d6bb8a]/70 font-serif text-2xl text-[#e7d3ad]">
-                A
+              <div className="mx-auto flex h-[52px] w-[52px] items-center justify-center">
+                <DikuMark size={52} />
               </div>
               <div className="mt-6 font-serif text-3xl tracking-[0.22em] text-[#f5efe5] md:text-4xl">DIKU</div>
               <div className="mt-3 text-[10px] uppercase tracking-[0.34em] text-[#e9dcc6]/55">The Courtyard House</div>

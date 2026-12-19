@@ -925,7 +925,11 @@ export default function PlansView({ onBack, onEnter3D }: { onBack: () => void; o
       <header className="sticky top-0 z-30 border-b border-[#221d17]/10 bg-[#f3eee5]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3.5 sm:px-5 md:px-10">
           <button onClick={onBack} className="group flex min-w-0 items-center gap-3 text-left">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[#9a7d50] font-serif text-lg leading-none text-[#6f5a3d]">A</span>
+            <svg width="38" height="38" viewBox="0 0 48 48" role="img" aria-label="Diku" className="shrink-0 transition-transform group-hover:scale-105">
+              <circle cx="24" cy="24" r="22.5" fill="rgba(154,125,80,0.08)" stroke="#9a7d50" strokeWidth="1.1" />
+              <circle cx="24" cy="24" r="17.4" fill="none" stroke="#9a7d50" strokeWidth="2" />
+              <text x="24" y="32.6" textAnchor="middle" fontSize="23" fontFamily="Georgia, 'Times New Roman', serif" fill="#6f5a3d">D</text>
+            </svg>
             <span>
               <span className="block font-serif text-[18px] leading-none tracking-[0.2em] text-[#241f19] sm:text-[19px] sm:tracking-[0.24em]">DIKU</span>
               <span className="mt-1.5 hidden whitespace-nowrap text-[9px] uppercase tracking-[0.3em] text-[#7d705f] sm:block">The Courtyard House</span>

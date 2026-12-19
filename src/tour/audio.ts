@@ -21,6 +21,9 @@ export class Ambience {
   private crickets: GainNode | null = null;
   private fireBus: GainNode | null = null;
   private rainBus: GainNode | null = null;
+  private scopeBus: GainNode | null = null;
+  private scopeOn = false;
+  private scopeNextChime = 0;
   private raining = false;
   private noise: AudioBuffer | null = null;
   private timer = 0;
@@ -105,6 +108,12 @@ export class Ambience {
       this.fireBus.connect(this.master);
       this.loopNoise(ac, this.fireBus, 160, 0.9, 0.55);
       this.loopNoise(ac, this.fireBus, 650, 1.2, 0.14);
+
+      // Telescope "music of the spheres" bus — deep orbital drone + star chimes
+      this.scopeBus = ac.createGain();
+      this.scopeBus.gain.value = 0;
+      this.scopeBus.connect(this.master);
+      this.buildScopeDrone(ac, this.scopeBus);
 
       this.running = true;
       this.applyMode();
@@ -311,7 +320,96 @@ export class Ambience {
       this.fireCrackle();
       if (Math.random() < 0.4) setTimeout(() => this.fireCrackle(), 120 + Math.random() * 180);
     }
+    if (this.scopeOn && now >= this.scopeNextChime) {
+      this.scopeChime();
+      this.scopeNextChime = now + 1500 + Math.random() * 2800;
+    }
     if (this.raining) for (let i = 0; i < 6; i++) this.rainDrop();
+  }
+
+  /** Telescope mode: fade the cosmic orbital drone + planet-motion chimes in/out. */
+  setTelescope(on: boolean) {
+    this.scopeOn = on;
+    const ac = this.ac;
+    if (!ac || !this.scopeBus) return;
+    this.scopeBus.gain.cancelScheduledValues(ac.currentTime);
+    this.scopeBus.gain.setTargetAtTime(on ? 0.9 : 0.0001, ac.currentTime, on ? 0.9 : 0.35);
+    if (on) this.scopeNextChime = performance.now() + 700;
+  }
+
+  /** Slow breathing deep-space chord (A1/E2/A2) plus a shimmering high pad. */
+  private buildScopeDrone(ac: AudioContext, dest: GainNode) {
+    const droneGain = ac.createGain();
+    droneGain.gain.value = 0.052;
+    const lp = ac.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 430;
+    lp.Q.value = 0.6;
+    droneGain.connect(lp).connect(dest);
+    [55, 82.41, 110].forEach((f, i) => {
+      const o = ac.createOscillator();
+      o.type = i === 2 ? "triangle" : "sine";
+      o.frequency.value = f;
+      o.detune.value = (i - 1) * 4;
+      const g = ac.createGain();
+      g.gain.value = i === 2 ? 0.32 : 0.6;
+      o.connect(g).connect(droneGain);
+      o.start();
+      const lfo = ac.createOscillator();
+      const lg = ac.createGain();
+      lfo.frequency.value = 0.05 + i * 0.031;
+      lg.gain.value = 0.012;
+      lfo.connect(lg).connect(g.gain);
+      lfo.start();
+    });
+    const shim = ac.createGain();
+    shim.gain.value = 0.013;
+    const bp = ac.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1850;
+    bp.Q.value = 2.1;
+    shim.connect(bp).connect(dest);
+    [659.25, 987.77].forEach((f) => {
+      const o = ac.createOscillator();
+      o.type = "sine";
+      o.frequency.value = f;
+      o.connect(shim);
+      o.start();
+    });
+    const lfo = ac.createOscillator();
+    const lg = ac.createGain();
+    lfo.frequency.value = 0.07;
+    lg.gain.value = 720;
+    lfo.connect(lg).connect(bp.frequency);
+    lfo.start();
+  }
+
+  /** A soft pentatonic "planet moving" chime with a shimmering octave partial. */
+  private scopeChime() {
+    const ac = this.ac;
+    if (!ac || !this.scopeBus || this.muted) return;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const f = scale[Math.floor(Math.random() * scale.length)];
+    const t = ac.currentTime + 0.02;
+    const o = ac.createOscillator();
+    const o2 = ac.createOscillator();
+    const g = ac.createGain();
+    const g2 = ac.createGain();
+    o.type = "sine";
+    o2.type = "sine";
+    o.frequency.value = f;
+    o2.frequency.value = f * 2.01;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+    g2.gain.value = 0.22;
+    o.connect(g);
+    o2.connect(g2).connect(g);
+    g.connect(this.scopeBus);
+    o.start(t);
+    o2.start(t);
+    o.stop(t + 1.8);
+    o2.stop(t + 1.8);
   }
 
   /**

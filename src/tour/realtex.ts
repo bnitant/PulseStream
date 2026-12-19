@@ -3,7 +3,6 @@ import * as THREE from "three";
 import grassUrl from "../assets/tex/grass.jpg";
 import grassNUrl from "../assets/tex/grass-n.jpg";
 import fabricUrl from "../assets/tex/fabric-detail.jpg";
-import floorWarmUrl from "../assets/tex/floor-warm.jpg";
 import floorPaleUrl from "../assets/tex/floor-pale.jpg";
 import floorDarkUrl from "../assets/tex/floor-dark.jpg";
 import woodWalnutUrl from "../assets/tex/wood-walnut.jpg";
@@ -53,7 +52,6 @@ type TextureName =
   | "grass"
   | "grassN"
   | "fabric"
-  | "floorWarm"
   | "floorPale"
   | "floorDark"
   | "woodWalnut"
@@ -96,7 +94,6 @@ const SOURCES: Record<TextureName, string> = {
   grass: grassUrl,
   grassN: grassNUrl,
   fabric: fabricUrl,
-  floorWarm: floorWarmUrl,
   floorPale: floorPaleUrl,
   floorDark: floorDarkUrl,
   woodWalnut: woodWalnutUrl,
@@ -158,7 +155,6 @@ export const realTex = {
   grass: (repeat: [number, number] = [14, 10]) => realTexture("grass", repeat),
   grassNormal: (repeat: [number, number] = [14, 10]) => realTexture("grassN", repeat),
   fabric: (repeat: [number, number] = [2, 2]) => realTexture("fabric", repeat),
-  floorWarm: (repeat: [number, number] = [2.6, 2.6]) => realTexture("floorWarm", repeat),
   floorPale: (repeat: [number, number] = [2.6, 2.6]) => realTexture("floorPale", repeat),
   floorDark: (repeat: [number, number] = [2.6, 2.6]) => realTexture("floorDark", repeat),
   woodWalnut: (repeat: [number, number] = [1, 1]) => realTexture("woodWalnut", repeat),

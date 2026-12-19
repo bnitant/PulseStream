@@ -12,15 +12,28 @@ import saturnUrl from "../assets/sky/saturn.jpg";
 import saturnRingUrl from "../assets/sky/saturn-ring.png";
 import uranusUrl from "../assets/sky/uranus.jpg";
 import neptuneUrl from "../assets/sky/neptune.jpg";
+import sombreroUrl from "../assets/sky/sombrero.jpg";
+import orionUrl from "../assets/sky/orion.jpg";
+import earthUrl from "../assets/sky/earth.jpg";
+import andromedaUrl from "../assets/sky/andromeda.jpg";
+import whirlpoolUrl from "../assets/sky/whirlpool.jpg";
 
 /**
  * Night sky: a very large moon and the seven planets wearing real photographic
  * texture maps, laid out on a wide, evenly spaced arc so that none overlap and all
- * of them sit well above the horizon. Behind them: stars, a sky-filling aurora,
- * shooting stars, satellites and garden fireflies. Everything shows only at night.
+ * of them sit well above the horizon. Above that arc: four real deep-sky objects
+ * rendered from photographic Hubble maps — Andromeda M31, Whirlpool M51,
+ * Sombrero M104 and the Orion Nebula M42 — with live differential orbital motion,
+ * swirling gas and 3D orbiting star clusters; plus planet Earth (a rotating
+ * Blue Marble globe with an atmosphere rim); and Gargantua — the Interstellar
+ * black hole with real-time raymarched gravitational lensing and turbulent
+ * Doppler-beamed accretion flow. Everything moves and is visible with the naked
+ * eye at night and in full motion through the telescope.
+ * Behind them: stars, a sky-filling aurora, shooting stars, satellites and
+ * garden fireflies. Everything shows only at night.
  *
  * Each body is `group (sky position) > pivot (user trackball) > tilt (axis) > mesh`,
- * so the telescope can spin a planet freely without disturbing its axial tilt.
+ * so the telescope can spin a target freely without disturbing its axial tilt.
  */
 const SKY_R = 292;
 const DEG = Math.PI / 180;
@@ -67,6 +80,199 @@ const BODIES: BodyDef[] = [
   { name: "planet-uranus", url: uranusUrl, radius: 4.7, dist: 282, az: 88, el: 44, lean: 0.3, roll: 1.4, spin: -0.022, ambient: 0.08, gain: 1.2, rim: 0xc8fbff, rimPower: 2.6, glow: 0xbdf3f5, glowScale: 5.6, glowOpacity: 0.55},
   { name: "planet-neptune", url: neptuneUrl, radius: 4.4, dist: 282, az: 112, el: 32, lean: 0.25, roll: 0.42, spin: 0.024, ambient: 0.08, gain: 1.45, rim: 0x8fb8ff, rimPower: 2.6, glow: 0x86a8ff, glowScale: 5.8, glowOpacity: 0.6},
 ];
+
+/* ------------------------------------------------------------------ */
+/*  Four real animated deep-sky objects + Earth + Gargantua             */
+/*  Placed on a high arc (57°+) above the planets so nothing overlaps   */
+/*  and each reads clearly with the naked eye and moves smoothly in 3D. */
+/* ------------------------------------------------------------------ */
+
+interface GalaxyDef {
+  name: string;
+  url: string;
+  width: number;
+  height: number;
+  viewRadius: number;
+  dist: number;
+  az: number;
+  el: number;
+  aspect: number; // width / height
+  coreUv: [number, number];
+  majorAngle: number; // radians to rotate major axis to X
+  minorScale: number; // foreshortening ratio (1 for face-on, ~0.16 for edge-on Sombrero)
+  flowCutoff: number;
+  flowSpeed: number;
+  solidSpin: number;
+  glow: number;
+  glowOpacity: number;
+  orbitStars?: boolean; // 3D orbiting star-cluster points (galaxies yes, nebula no)
+}
+
+const GALAXIES: GalaxyDef[] = [
+  {
+    name: "galaxy-andromeda",
+    url: andromedaUrl,
+    width: 38,
+    height: 25.33,
+    viewRadius: 13.5,
+    dist: 278,
+    az: -22,
+    el: 64,
+    aspect: 1.5,
+    coreUv: [0.5, 0.47],
+    majorAngle: 0.66,
+    minorScale: 0.42,
+    flowCutoff: 0.52,
+    flowSpeed: 0.24,
+    solidSpin: 0.0,
+    glow: 0xdbeafe,
+    glowOpacity: 0.34,
+  },
+  {
+    name: "galaxy-whirlpool",
+    url: whirlpoolUrl,
+    width: 26,
+    height: 26,
+    viewRadius: 11.5,
+    dist: 278,
+    az: 28,
+    el: 61,
+    aspect: 1.0,
+    coreUv: [0.5, 0.49],
+    majorAngle: 0.0,
+    minorScale: 0.92,
+    flowCutoff: 0.33,
+    flowSpeed: 0.28,
+    solidSpin: 0.018,
+    glow: 0xcfe6ff,
+    glowOpacity: 0.32,
+  },
+  {
+    // Sombrero M104 — nearly edge-on: huge creamy bulge + crisp dark dust lane
+    name: "galaxy-sombrero",
+    url: sombreroUrl,
+    width: 31,
+    height: 20.67,
+    viewRadius: 12.5,
+    dist: 278,
+    az: 74,
+    el: 70,
+    aspect: 1.5,
+    coreUv: [0.5, 0.465],
+    majorAngle: 0,
+    minorScale: 0.16,
+    flowCutoff: 0.5,
+    flowSpeed: 0.16,
+    solidSpin: 0,
+    glow: 0xf3e2c0,
+    glowOpacity: 0.3,
+    orbitStars: true,
+  },
+  {
+    // Orion Nebula M42 — turbulent stellar nursery (gas drifts slowly, no orbit stars)
+    name: "galaxy-orion",
+    url: orionUrl,
+    width: 25,
+    height: 25,
+    viewRadius: 12,
+    dist: 278,
+    az: 140,
+    el: 57,
+    aspect: 1.0,
+    coreUv: [0.45, 0.3],
+    majorAngle: 0,
+    minorScale: 0.95,
+    flowCutoff: 0.85,
+    flowSpeed: 0.08,
+    solidSpin: 0,
+    glow: 0xff9ecb,
+    glowOpacity: 0.34,
+    orbitStars: false,
+  },
+];
+
+/** Planet Earth — the Blue Marble on a slowly rotating atmosphere-rimmed globe. */
+const EARTH = { name: "earth", dist: 280, az: -142, el: 44, radius: 6.4, viewRadius: 7.8 } as const;
+
+/** Gargantua — the Interstellar black hole. Highest in the sky so the telescope opens on it. */
+const GARGANTUA = { name: "gargantua", dist: 274, az: -62, el: 70, viewRadius: 14.5 } as const;
+
+/**
+ * Animated real-galaxy shader: samples the Hubble astrophotography map with
+ * dual-phase differential galactic orbital flow along its true 3D disk plane,
+ * plus shimmering OB star nurseries and a seamless dark-sky alpha edge.
+ */
+function galaxyShaderMaterial(def: GalaxyDef) {
+  const tex = mapLoader.load(def.url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+    toneMapped: false,
+    uniforms: {
+      uMap: { value: tex },
+      uTime: { value: 0 },
+      uAspect: { value: def.aspect },
+      uCore: { value: new THREE.Vector2(def.coreUv[0], def.coreUv[1]) },
+      uAngle: { value: def.majorAngle },
+      uMinor: { value: def.minorScale },
+      uCutoff: { value: def.flowCutoff },
+      uSpeed: { value: def.flowSpeed },
+    },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uTime, uAspect, uAngle, uMinor, uCutoff, uSpeed;
+      uniform vec2 uCore;
+      varying vec2 vUv;
+
+      vec2 rot2(vec2 p, float a){
+        float c = cos(a), s = sin(a);
+        return vec2(p.x*c - p.y*s, p.x*s + p.y*c);
+      }
+
+      vec3 sampleAdvected(vec2 q, float dAngle){
+        vec2 qr = rot2(q, dAngle);
+        vec2 unscaled = vec2(qr.x, qr.y * uMinor);
+        vec2 back = rot2(unscaled, -uAngle);
+        vec2 uv = clamp(uCore + back / vec2(uAspect, 1.0), 0.002, 0.998);
+        return texture2D(uMap, uv).rgb;
+      }
+
+      void main(){
+        vec2 p = (vUv - uCore) * vec2(uAspect, 1.0);
+        vec2 rp = rot2(p, uAngle);
+        vec2 q = vec2(rp.x, rp.y / uMinor);
+        float r = length(q);
+
+        // Differential flat-rotation-curve swirl — faster inner spiral, tapering cleanly outside main disk
+        float flowMask = (1.0 - smoothstep(uCutoff * 0.58, uCutoff, r)) * smoothstep(0.01, 0.06, r);
+        float omega = uSpeed / (0.12 + r);
+        float ph0 = fract(uTime * 0.055);
+        float ph1 = fract(uTime * 0.055 + 0.5);
+        float blend = abs(2.0 * ph0 - 1.0);
+        vec3 c0 = sampleAdvected(q, (ph0 - 0.5) * omega * flowMask);
+        vec3 c1 = sampleAdvected(q, (ph1 - 0.5) * omega * flowMask);
+        vec3 col = mix(c1, c0, blend);
+
+        // Subtle live star-nursery shimmer along spiral arms
+        float ang = atan(q.y, q.x);
+        float pulse = 0.94 + 0.08 * sin(ang * 5.0 - uTime * 1.4 + r * 18.0);
+        col *= mix(1.0, pulse, smoothstep(0.05, 0.25, r));
+
+        // Seamless edge fade so only the real galaxy disk & companions float in our night sky
+        vec2 boxD = abs(vUv - 0.5) * 2.0;
+        float rectFade = 1.0 - smoothstep(0.58, 0.96, max(boxD.x, boxD.y));
+        float lum = max(col.r, max(col.g, col.b));
+        float alpha = smoothstep(0.025, 0.18, lum) * rectFade;
+        if (alpha < 0.005) discard;
+        gl_FragColor = vec4(col * 1.15, clamp(alpha * 1.1, 0.0, 1.0));
+      }`,
+  });
+}
 
 function skyPoint(azDeg: number, elDeg: number, radius: number) {
   const az = azDeg * DEG;
@@ -244,6 +450,389 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
     bodies.set(def.name, { def, pivot, mesh, viewRadius });
   }
 
+  /* ---------------- Two real animated galaxies (naked-eye + telescope) ---------------- */
+  const dummyDef = (name: string): BodyDef => ({
+    name, url: "", radius: 10, dist: 278, az: 0, el: 60, lean: 0, roll: 0, spin: 0,
+    ambient: 0, gain: 1, rim: 0, rimPower: 1, glow: 0xffffff, glowScale: 2, glowOpacity: 0.3,
+  });
+  const galaxyAnim: {
+    mat: THREE.ShaderMaterial;
+    tilt: THREE.Group;
+    solidSpin: number;
+    starPos: THREE.BufferAttribute | null;
+    starData: { rad: number; ang: number; omega: number; yOff: number }[];
+  }[] = [];
+  const starDot = radialTex(64, [[0, "white"], [0.3, "rgba(230,240,255,0.65)"], [1, "rgba(230,240,255,0)"]]);
+  for (const gdef of GALAXIES) {
+    const dir = skyPoint(gdef.az, gdef.el, 1);
+    const toViewer = dir.clone().negate();
+    const upPerp = UP.clone().addScaledVector(toViewer, -toViewer.y).normalize();
+    const right = new THREE.Vector3().crossVectors(upPerp, toViewer).normalize();
+    const basis = new THREE.Matrix4().makeBasis(right, upPerp, toViewer);
+
+    const group = new THREE.Group();
+    group.name = gdef.name;
+    group.position.copy(dir).multiplyScalar(gdef.dist);
+    const pivot = new THREE.Group();
+    group.add(pivot);
+    const tilt = new THREE.Group();
+    tilt.quaternion.setFromRotationMatrix(basis);
+    pivot.add(tilt);
+
+    const gMat = galaxyShaderMaterial(gdef);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(gdef.width, gdef.height), gMat);
+    mesh.name = `${gdef.name}-galaxy`;
+    tilt.add(mesh);
+
+    let sPos: THREE.Float32BufferAttribute | null = null;
+    const starData: { rad: number; ang: number; omega: number; yOff: number }[] = [];
+    if (gdef.orbitStars !== false) {
+      // 3D orbiting star clusters & OB associations aligned to the galaxy's disk plane
+      const SCOUNT = 320;
+      sPos = new THREE.Float32BufferAttribute(new Float32Array(SCOUNT * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      const sCol = new Float32Array(SCOUNT * 3);
+      const srnd = makeRng(gdef.name.length * 431 + 17);
+      const maxR = Math.min(gdef.width, gdef.height) * 0.42;
+      for (let i = 0; i < SCOUNT; i++) {
+        const t = Math.pow(srnd(), 0.75);
+        const rad = maxR * (0.08 + t * 0.92);
+        const arm = (i % 2) * Math.PI + t * 3.1;
+        const ang = arm + (srnd() - 0.5) * (0.65 + (1 - t) * 0.8);
+        const omega = (0.14 / (0.18 + t)) * (gdef.flowSpeed / 0.24);
+        const yOff = (srnd() - 0.5) * 0.6;
+        starData.push({ rad, ang, omega, yOff });
+        const pink = srnd() > 0.85;
+        const warm = t < 0.25 || srnd() > 0.7;
+        const cr = pink ? 1.0 : warm ? 1.0 : 0.76;
+        const cg = pink ? 0.62 : warm ? 0.91 : 0.88;
+        const cb = pink ? 0.78 : warm ? 0.72 : 1.0;
+        const b = 0.55 + srnd() * 0.45;
+        sCol.set([cr * b, cg * b, cb * b], i * 3);
+      }
+      const sGeo = new THREE.BufferGeometry().setAttribute("position", sPos).setAttribute("color", new THREE.BufferAttribute(sCol, 3));
+      const sLayer = new THREE.Group();
+      // Match the image's inclined major axis + foreshortening
+      sLayer.position.set(
+        (gdef.coreUv[0] - 0.5) * gdef.width,
+        (gdef.coreUv[1] - 0.5) * gdef.height,
+        0.15,
+      );
+      sLayer.rotation.z = -gdef.majorAngle;
+      sLayer.scale.set(1, gdef.minorScale, 1);
+      const starsPts = new THREE.Points(sGeo, new THREE.PointsMaterial({ ...glow, map: starDot, vertexColors: true, size: 0.16, opacity: 0.78, sizeAttenuation: true }));
+      starsPts.name = `${gdef.name}-stars`;
+      sLayer.add(starsPts);
+      mesh.add(sLayer);
+    }
+
+    root.add(group);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: haloTex, color: gdef.glow, opacity: gdef.glowOpacity }));
+    halo.name = `${gdef.name}-halo`;
+    halo.position.copy(group.position);
+    halo.scale.set(gdef.width * 1.45, gdef.width * 1.45, 1);
+    root.add(halo);
+    bodies.set(gdef.name, { def: dummyDef(gdef.name), pivot, mesh, viewRadius: gdef.viewRadius });
+    galaxyAnim.push({ mat: gMat, tilt, solidSpin: gdef.solidSpin, starPos: sPos, starData });
+  }
+
+  /* ---------------- Planet Earth — rotating Blue Marble globe ---------------- */
+  let earthSpin: THREE.Mesh | null = null;
+  {
+    const dir = skyPoint(EARTH.az, EARTH.el, 1);
+    const toViewer = dir.clone().negate();
+    const upPerp = UP.clone().addScaledVector(toViewer, -toViewer.y).normalize();
+    const right = new THREE.Vector3().crossVectors(upPerp, toViewer).normalize();
+    const basis = new THREE.Matrix4().makeBasis(right, upPerp, toViewer);
+
+    const group = new THREE.Group();
+    group.name = EARTH.name;
+    group.position.copy(dir).multiplyScalar(EARTH.dist);
+    const pivot = new THREE.Group();
+    group.add(pivot);
+    const tilt = new THREE.Group();
+    tilt.quaternion.setFromRotationMatrix(basis);
+    tilt.rotateZ(0.41); // Earth's axial tilt in the framed view
+    pivot.add(tilt);
+
+    const earthTex = mapLoader.load(earthUrl);
+    earthTex.colorSpace = THREE.SRGBColorSpace;
+    earthTex.anisotropy = 8;
+    const earthMat = new THREE.ShaderMaterial({
+      fog: false,
+      toneMapped: false,
+      uniforms: { uMap: { value: earthTex } },
+      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+        void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal);
+          vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+        void main(){
+          vec3 tex = texture2D(uMap, vUv).rgb;
+          vec3 n = normalize(vN);
+          vec3 sunDir = normalize(vec3(0.55, 0.34, 0.76));
+          float lit = 0.14 + 1.08 * smoothstep(-0.2, 0.55, dot(n, sunDir));
+          vec3 viewDir = normalize(cameraPosition - vW);
+          vec3 hv = normalize(sunDir + viewDir);
+          float spec = pow(max(dot(n, hv), 0.0), 46.0) * 0.55;
+          float ocean = smoothstep(0.22, 0.55, tex.b - max(tex.r, tex.g * 0.7));
+          vec3 col = tex * lit + vec3(0.78, 0.9, 1.0) * spec * ocean;
+          float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.7);
+          col += vec3(0.30, 0.55, 1.0) * rim * 0.9;
+          gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(EARTH.radius, 64, 48), earthMat);
+    globe.name = "earth-globe";
+    globe.rotation.y = 2.35; // face the Americas toward the house at start
+    tilt.add(globe);
+    earthSpin = globe;
+
+    // Thin luminous atmosphere shell
+    const atmoShell = new THREE.Mesh(
+      new THREE.SphereGeometry(EARTH.radius * 1.045, 48, 32),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
+        vertexShader: `varying vec3 vN; varying vec3 vW;
+          void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz;
+            gl_Position = projectionMatrix * viewMatrix * w; }`,
+        fragmentShader: `varying vec3 vN; varying vec3 vW;
+          void main(){ vec3 v = normalize(cameraPosition - vW);
+            float f = pow(1.0 - abs(dot(normalize(vN), v)), 2.2);
+            gl_FragColor = vec4(vec3(0.35, 0.62, 1.0) * f, f * 0.85); }`,
+      }),
+    );
+    tilt.add(atmoShell);
+    const atmo = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: haloTex, color: 0x6fa8ff, opacity: 0.42 }));
+    atmo.scale.set(EARTH.radius * 3.6, EARTH.radius * 3.6, 1);
+    tilt.add(atmo);
+
+    root.add(group);
+    bodies.set(EARTH.name, { def: dummyDef(EARTH.name), pivot, mesh: globe, viewRadius: EARTH.viewRadius });
+  }
+
+  /* ---------------- Gargantua — Interstellar raymarched black hole ---------------- */
+  // Matches the Interstellar silhouette & palette: pure Kerr-asymmetric shadow,
+  // blazing white-cream Doppler-beamed left crescent, sweeping dusty sandstone-amber
+  // striated accretion disk, upper & lower gravitational-lensed arches, faint cool
+  // lower-right scatter and lensed curved background star streaks — all in motion.
+  let gargantuaMat!: THREE.ShaderMaterial;
+  {
+    const dir = skyPoint(GARGANTUA.az, GARGANTUA.el, 1);
+    const toViewer = dir.clone().negate();
+    const upPerp = UP.clone().addScaledVector(toViewer, -toViewer.y).normalize();
+    const right = new THREE.Vector3().crossVectors(upPerp, toViewer).normalize();
+    const basis = new THREE.Matrix4().makeBasis(right, upPerp, toViewer);
+
+    const group = new THREE.Group();
+    group.name = GARGANTUA.name;
+    group.position.copy(dir).multiplyScalar(GARGANTUA.dist);
+    const pivot = new THREE.Group();
+    group.add(pivot);
+    const bh = new THREE.Group();
+    bh.name = "gargantua-system";
+    bh.quaternion.setFromRotationMatrix(basis);
+    // Reference pose: tilted ~6.5° down-left / up-right, viewed ~9° above disk plane
+    bh.rotateZ(0.115);
+    bh.rotateX(0.158);
+    pivot.add(bh);
+
+    gargantuaMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      fog: false,
+      toneMapped: false,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vCamLocal;
+        void main(){
+          vLocalPos = position;
+          vec3 modelPos = vec3(modelMatrix[3]);
+          vec3 d = cameraPosition - modelPos;
+          vCamLocal = vec3(
+            dot(modelMatrix[0].xyz, d),
+            dot(modelMatrix[1].xyz, d),
+            dot(modelMatrix[2].xyz, d)
+          );
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vLocalPos;
+        varying vec3 vCamLocal;
+
+        float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise2(vec2 p){
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+            mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float fbm(vec2 p){
+          float v = 0.0, a = 0.5;
+          for(int i = 0; i < 4; i++){
+            v += a * noise2(p);
+            p = p * 2.07 + vec2(13.1, 7.7);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        // Seamless 360-deg swirling plasma filament color + density at disk point sp
+        void evalDisk(vec3 sp, vec3 rayDir, out vec3 dCol, out float dDens){
+          float r = length(sp.xz);
+          float rIn = 2.68;
+          float rOut = 21.5;
+          if(r < rIn || r > rOut){ dCol = vec3(0.0); dDens = 0.0; return; }
+
+          float ang = atan(sp.z, sp.x);
+          // Keplerian orbital rate — inner rings whip fast, outer wings glide smoothly
+          float omega = 1.95 / pow(max(r, 2.7), 1.18);
+          float phi = ang - uTime * omega;
+          vec2 sc = vec2(cos(phi), sin(phi));
+          vec2 sc2 = vec2(cos(phi * 2.0 + r * 0.55), sin(phi * 2.0 + r * 0.55));
+
+          // Multi-scale swept filament streaks (periodic in phi -> zero angular seam!)
+          float turb = fbm(sc * (2.6 + r * 0.35) + vec2(r * 1.45, -uTime * 0.16));
+          float wisps = fbm(sc2 * (3.2 + r * 0.25) + vec2(r * 2.6, turb * 1.6));
+          float rings = 0.55 + 0.45 * sin(r * 6.4 + turb * 4.2 - uTime * 0.55);
+          float fine = 0.65 + 0.35 * sin(r * 15.0 + wisps * 5.0);
+
+          float radialFade = smoothstep(rIn, rIn + 0.55, r) * pow(1.0 - smoothstep(rIn + 0.5, rOut, r), 1.35);
+          // Left side slightly fuller & more turbulent; right tapers into sleek wispy tail
+          float heat = pow(clamp(1.0 - (r - rIn) / (rOut - rIn), 0.0, 1.0), 1.55);
+
+          // Relativistic Doppler beaming: plasma orbits toward viewer on the left (-X)
+          vec3 tanVel = normalize(vec3(sp.z, 0.0, -sp.x));
+          float beta = 0.56 * sqrt(2.85 / max(r, 2.85));
+          float vDot = dot(tanVel, -rayDir);
+          float doppler = pow(clamp(1.0 / (1.0 - beta * vDot), 0.38, 2.45), 2.15);
+
+          // Reference-image dusty sandstone / copper / white-cream palette
+          vec3 outerUmber = vec3(0.36, 0.16, 0.08);
+          vec3 midCopper = vec3(0.86, 0.51, 0.28);
+          vec3 innerCream = vec3(0.99, 0.87, 0.72);
+          vec3 whiteHot = vec3(1.0, 0.98, 0.94);
+
+          vec3 col = mix(outerUmber, midCopper, smoothstep(0.05, 0.48, heat));
+          col = mix(col, innerCream, smoothstep(0.45, 0.88, heat));
+          col = mix(col, whiteHot, smoothstep(1.35, 3.6, doppler * (0.4 + heat)));
+
+          float strand = clamp((0.35 + turb * 0.65) * (0.48 + wisps * 0.72) * rings * fine, 0.0, 1.5);
+          dDens = radialFade * (0.35 + strand * 1.15);
+          dCol = col * doppler * (0.55 + strand * 0.95);
+        }
+
+        void main(){
+          vec3 pos = vLocalPos;
+          vec3 rd0 = normalize(vLocalPos - vCamLocal);
+          vec3 vel = rd0;
+
+          float Rs = 1.62;
+          vec3 accum = vec3(0.0);
+          float trans = 1.0;
+          bool captured = false;
+          float minR = 99.0;
+
+          for(int i = 0; i < 108; i++){
+            float r2 = dot(pos, pos);
+            float r = sqrt(r2);
+            minR = min(minR, r);
+
+            // Kerr prograde capture asymmetry (left side slightly steeper/flatter like Gargantua)
+            float kerrEdge = Rs * (1.03 - 0.11 * clamp(-pos.x / max(r, 0.1), 0.0, 1.0));
+            if(r < kerrEdge){
+              captured = true;
+              break;
+            }
+            if(r > 28.8) break;
+
+            // Exact GR null geodesic curvature + subtle Kerr frame-dragging spin
+            vec3 hvec = cross(pos, vel);
+            float h2 = dot(hvec, hvec);
+            vec3 acc = -1.5 * Rs * h2 * pos / (r2 * r2 * r);
+            acc += cross(vec3(0.0, 1.0, 0.0), pos) * (0.28 * Rs * Rs / (r2 * r2));
+
+            float dt = clamp(0.088 * r, 0.07, 0.88);
+            if(abs(pos.y) < 1.3 && r > 2.4 && r < 22.0){
+              dt = min(dt, max(0.048, abs(pos.y) * 0.42 + 0.036));
+            }
+            vel = normalize(vel + acc * dt);
+            vec3 nextPos = pos + vel * dt;
+
+            // Volumetric plasma slab + exact equatorial crossing so lensed rings stay razor-sharp
+            float slabH = 0.14 + 0.026 * r;
+            bool crossed = (pos.y * nextPos.y <= 0.0);
+            if(abs(pos.y) < slabH || crossed){
+              vec3 sp = crossed
+                ? mix(pos, nextPos, abs(pos.y) / max(abs(pos.y) + abs(nextPos.y), 1e-4))
+                : pos;
+              float vProf = crossed ? 1.0 : exp(-pow(pos.y / (slabH * 0.6), 2.0));
+              vec3 dc; float dd;
+              evalDisk(sp, vel, dc, dd);
+              float stepWeight = crossed ? 0.62 : dt * 1.15 * vProf;
+              float absorb = clamp(dd * stepWeight, 0.0, 0.92);
+              accum += trans * dc * absorb * 1.35;
+              trans *= (1.0 - absorb * 0.88);
+              if(trans < 0.02) break;
+            }
+            pos = nextPos;
+          }
+
+          // Subtle photon-ring & lower-right cool faint reflection glow
+          if(!captured && minR < 5.6){
+            float photon = exp(-pow((minR - 2.45) / 0.45, 2.0));
+            float leftBoost = 0.55 + 0.95 * smoothstep(-2.0, -5.0, pos.x - vel.x);
+            accum += trans * vec3(1.0, 0.92, 0.80) * photon * 0.28 * leftBoost;
+          }
+          // Faint cool steel-blue scatter tucked under lower-right arch (as in reference image)
+          float coolMask = smoothstep(3.2, 5.5, minR) * (1.0 - smoothstep(6.5, 11.5, minR));
+          accum += trans * vec3(0.24, 0.38, 0.68) * coolMask * 0.065 * smoothstep(-2.0, 4.0, vLocalPos.x) * smoothstep(1.0, -4.0, vLocalPos.y);
+
+          // Gravitationally lensed faint background star streaks in the curved outer halo
+          float bend = length(vel - rd0);
+          float arc = 0.0;
+          if(!captured && bend > 0.12 && bend < 1.1){
+            vec2 sv = vec2(atan(vel.z, vel.x), vel.y) * vec2(18.0, 42.0) + vec2(uTime * 0.03, 0.0);
+            float st = hash2(floor(sv));
+            if(st > 0.986){
+              float f = length(fract(sv) - 0.5);
+              arc = smoothstep(0.45, 0.05, f) * smoothstep(0.12, 0.35, bend) * 0.65;
+            }
+          }
+          accum += trans * vec3(0.95, 0.97, 1.0) * arc;
+
+          if(captured){
+            gl_FragColor = vec4(accum, 1.0);
+          } else {
+            float lum = max(accum.r, max(accum.g, accum.b));
+            float a = clamp(1.0 - trans + lum * 0.9, 0.0, 1.0);
+            if(a < 0.008) discard;
+            gl_FragColor = vec4(accum, a);
+          }
+        }`,
+    });
+
+    const bhMesh = new THREE.Mesh(new THREE.SphereGeometry(28, 48, 32), gargantuaMat);
+    bhMesh.name = "gargantua-raymarch";
+    bh.add(bhMesh);
+
+    const gGlow = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: haloTex, color: 0xd99b66, opacity: 0.28 }));
+    gGlow.name = "gargantua-glow";
+    gGlow.scale.set(44, 34, 1);
+    bh.add(gGlow);
+
+    root.add(group);
+    bodies.set(GARGANTUA.name, { def: dummyDef(GARGANTUA.name), pivot, mesh: bhMesh, viewRadius: GARGANTUA.viewRadius });
+  }
+
   // Aurora: thirteen tall, tangled curtains that wrap the whole sky. Each sheet follows a wavy
   // azimuth/elevation path, burns brightest along its lower border and fades upward from green
   // into violet and rose. They sit beyond the planets, so the moon and planets always read in front.
@@ -418,7 +1007,24 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
       if (!root.visible) return;
       clock += dt;
       curtains.forEach((mat, i) => { mat.uniforms.time.value = clock + i * 3.4; });
-      bodies.forEach((b) => { b.mesh.rotation.y += dt * b.def.spin; });
+      bodies.forEach((b) => { if (b.def.spin !== 0) b.mesh.rotation.y += dt * b.def.spin; });
+      // Galaxies: real-life differential galactic orbital swirl + 3D orbiting star clusters
+      for (const ga of galaxyAnim) {
+        ga.mat.uniforms.uTime.value = clock;
+        if (ga.solidSpin !== 0) ga.tilt.rotateZ(dt * ga.solidSpin);
+        if (ga.starPos) {
+          for (let i = 0; i < ga.starData.length; i++) {
+            const sd = ga.starData[i];
+            sd.ang += dt * sd.omega;
+            ga.starPos.setXYZ(i, Math.cos(sd.ang) * sd.rad, Math.sin(sd.ang) * sd.rad, sd.yOff);
+          }
+          ga.starPos.needsUpdate = true;
+        }
+      }
+      // Earth: one slow real-time rotation (~3 min per turn at sky scale)
+      if (earthSpin) earthSpin.rotation.y += dt * 0.05;
+      // Gargantua: real-time Keplerian accretion plasma swirl + lensed star drift
+      gargantuaMat.uniforms.uTime.value = clock;
       nextMeteor -= dt;
       if (nextMeteor <= 0) {
         const shower = rnd() < 0.28 ? 3 : rnd() < 0.68 ? 2 : 1;

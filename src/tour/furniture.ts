@@ -239,16 +239,6 @@ export function wardrobe(
   return g;
 }
 
-export function tomatoBooks(ctx: Ctx, parent: THREE.Object3D, x: number, y: number, z: number, ry = 0) {
-  const g = group(parent, x, y, z, ry);
-  const cols = [ctx.mats.olive, ctx.mats.linen, ctx.mats.terracotta, ctx.mats.linenLight, ctx.mats.walnut, ctx.mats.brass];
-  for (let i = 0; i < 7; i++) {
-    const h = 0.2 + (i % 3) * 0.035;
-    box(g, 0.03 + (i % 2) * 0.012, h, 0.2, cols[i % cols.length], -0.07 + i * 0.107, h / 2, 0.01 * (i % 3), { rz: i === 4 ? 0.12 : 0, cast: false });
-  }
-  return g;
-}
-
 export function floorLamp(ctx: Ctx, parent: THREE.Object3D, x: number, y: number, z: number, shade: M = ctx.mats.linenLight) {
   const g = group(parent, x, y, z);
   cyl(g, 0.16, 0.18, 0.03, ctx.mats.brassDark, 0, 0.015, 0, { seg: 24 });

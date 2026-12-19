@@ -268,7 +268,7 @@ export const STOPS: TeleportStop[] = [
   { id: "laundry", label: "Laundry", group: "First floor", x: 5.05, z: -5.55, floor: F1, yaw: yawTo(-0.7, -1.2), pitch: -0.34, blurb: "Washer, dryer, folding counter and linen storage, tucked off the upper hall." },
   { id: "balcony", label: "Balcony", group: "First floor", x: 0.61, z: -0.4, floor: F1, yaw: yawTo(0, 6), pitch: -0.04, blurb: "Two chairs with a clear walk between them, straight to the glass rail." },
   { id: "terrace", label: "Terrace door", group: "Terrace", x: 1.22, z: -5.38, floor: F2, yaw: yawTo(2.95, 3.9), pitch: -0.02, blurb: "Follow the east side of the stair tower to the listening lounge." },
-  { id: "telescope", label: "Telescope", group: "Terrace", x: 0.0, z: -7.15, floor: F2, yaw: yawTo(-0.35, -1), pitch: 0.46, blurb: "The telescope stands in front of the solar array. At night the planets arc overhead: G looks through it, drag turns the planet, scroll or pinch zooms." },
+  { id: "telescope", label: "Telescope", group: "Terrace", x: 0.0, z: -7.15, floor: F2, yaw: yawTo(-0.35, -1), pitch: 0.46, blurb: "The telescope stands in front of the solar array. At night Gargantua, Andromeda & Whirlpool galaxies and the planets arc overhead: G looks through it, drag turns the target, scroll or pinch zooms, arrows sweep west→east." },
   { id: "jhula", label: "Terrace jhula", group: "Terrace", x: -3.5, z: 0.3, floor: F2, yaw: yawTo(0, -2.2), pitch: -0.01, blurb: "The long three-seat jhula on its own lawn, under a slatted pergola with string lights." },
   { id: "skylounge", label: "Sky lounge", group: "Terrace", x: 3.55, z: -5.2, floor: F2, yaw: yawTo(0.082, 1), pitch: -0.04, blurb: "Step under the pergola. F seats you on the sofa; T opens the listening tablet beside the fire bowl." },
 ];
