@@ -659,9 +659,9 @@ function buildKitchen(ctx: Ctx, base: number) {
   // toe-kick
   box(ctx.root, 0.56, 0.1, runZ1 - runZ0, M.charcoal, baseCenterX + 0.02, base + 0.05, (runZ0 + runZ1) / 2, { cast: false });
   // quartz worktop
-  box(ctx.root, 0.64, 0.055, runZ1 - runZ0 + 0.03, M.stone, baseCenterX, base + 0.955, (runZ0 + runZ1) / 2, { cast: true });
+  box(ctx.root, 0.64, 0.055, runZ1 - runZ0 + 0.03, M.granite, baseCenterX, base + 0.955, (runZ0 + runZ1) / 2, { cast: true });
   // backsplash
-  box(ctx.root, 0.02, 0.64, runZ1 - runZ0, M.stone, xE - 0.012, base + 1.28, (runZ0 + runZ1) / 2, { cast: false });
+  box(ctx.root, 0.02, 0.64, runZ1 - runZ0, M.granite, xE - 0.012, base + 1.28, (runZ0 + runZ1) / 2, { cast: false });
   // lower door fronts (horizontal grain, fluted at intervals)
   const nDoors = 6;
   for (let i = 0; i < nDoors; i++) {
@@ -763,8 +763,8 @@ function buildKitchen(ctx: Ctx, base: number) {
   const icx = (islX0 + islX1) / 2;
   const icz = (islZ0 + islZ1) / 2;
   box(ctx.root, islX1 - islX0, 0.84, islZ1 - islZ0, M.walnutDark, icx, base + 0.43, icz, { cast: true });
-  box(ctx.root, islX1 - islX0 + 0.07, 0.075, islZ1 - islZ0 + 0.09, M.stone, icx, base + 0.985, icz, { cast: true });
-  for (const s of [-1, 1]) box(ctx.root, 0.075, 0.98, islZ1 - islZ0 + 0.09, M.stone, s < 0 ? islX0 - 0.035 : islX1 + 0.035, base + 0.49, icz, { cast: true });
+  box(ctx.root, islX1 - islX0 + 0.07, 0.075, islZ1 - islZ0 + 0.09, M.granite, icx, base + 0.985, icz, { cast: true });
+  for (const s of [-1, 1]) box(ctx.root, 0.075, 0.98, islZ1 - islZ0 + 0.09, M.granite, s < 0 ? islX0 - 0.035 : islX1 + 0.035, base + 0.49, icz, { cast: true });
   for (let i = 0; i < 3; i++) {
     box(ctx.root, (islX1 - islX0) / 3 - 0.025, 0.72, 0.022, i === 1 ? M.fluted : M.walnutDark, islX0 + ((islX1 - islX0) * (i + 0.5)) / 3, base + 0.49, islZ0 - 0.015, { cast: false });
     box(ctx.root, 0.18, 0.018, 0.018, M.brass, islX0 + ((islX1 - islX0) * (i + 0.5)) / 3, base + 0.77, islZ0 - 0.04, { cast: false });
@@ -864,7 +864,7 @@ export function buildGroundFloor(ctx: Ctx) {
   finishFloor(ctx, 1.614, 5.946, -11.737, -7.1004, B, "oakWarm"); // Bed 2
   finishFloor(ctx, X(15) + 0.11, X(25) - 0.11, -9.3588, -7.1004, B, "marbleCream"); // prayer
   finishFloor(ctx, -5.946, X(34) - 0.11, -6.9204, -4.662, B, "marbleCream"); // passage
-  finishFloor(ctx, -5.946, -0.6996, -4.482, 1.374, B, "oakPale"); // living
+  finishFloor(ctx, -5.946, -0.6996, -4.482, 1.374, B, "oakWarm"); // living
   finishFloor(ctx, -0.5196, 1.7388, -4.662, 1.374, B, "marbleCream"); // foyer & stair hall
   finishFloor(ctx, 1.9188, 5.946, -4.482, 1.374, B, "stoneKota"); // kitchen
   finishFloor(ctx, 4.3672, 5.946, -6.9204, -4.662, B, "bathTile"); // guest WC

@@ -334,59 +334,79 @@ function fillLight(ctx: Ctx, color: number, intensity: number, distance: number,
 
 function buildGaming(ctx: Ctx) {
   const M = ctx.mats;
-  const ceilY = C;
   const xW = -5.946;
   const xE = -0.6996;
   const zN = Z(24) + 0.09;
   const zS = Z(44) - 0.17;
+  const ceilY = C;
   const cx = (xW + xE) / 2;
   const cz = (zN + zS) / 2;
+  const roomW = xE - xW;
+  const roomD = zS - zN;
+
   const neon = (c: number) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
-  const neonViolet = neon(0x9a7bff);
-  const neonTeal = neon(0x45e6ee);
-  const neonPink = neon(0xff4fa8);
+  const violet = neon(0x9a7bff);
+  const teal = neon(0x45e6ee);
+  const pink = neon(0xff4fa8);
   const psBlue = neon(0x3b8bff);
+  const seatRed = new THREE.MeshStandardMaterial({ color: 0xa3202c, roughness: 0.6 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x131219, roughness: 0.94, envMapIntensity: 0.06 });
   const darkFloor = new THREE.MeshStandardMaterial({ color: 0x17161c, roughness: 0.96, envMapIntensity: 0.05 });
+  const blindMat = new THREE.MeshStandardMaterial({ color: 0x24232c, roughness: 0.85, envMapIntensity: 0.1 });
 
-  /* blacked-out shell: floor, ceiling and all four walls (these also stop the sun) */
+  /* ------------------------------------------------------------------ */
+  /*  Blacked-out shell (keeps the room dark and stops the sun)          */
+  /* ------------------------------------------------------------------ */
   finishFloor(ctx, xW, xE, zN, zS, B, "oakDark");
-  planeMesh(ctx.root, xE - xW - 0.01, zS - zN - 0.01, darkFloor, cx, B + 0.017, cz, -Math.PI / 2);
-  box(ctx.root, xE - xW, 0.03, zS - zN, dark, cx, ceilY - 0.016, cz, { cast: true });
-  box(ctx.root, X(6) - xW, WALL_H, 0.02, dark, (xW + X(6)) / 2, B + WALL_H / 2, zN + 0.011, { cast: false });
-  box(ctx.root, xE - X(10), WALL_H, 0.02, dark, (X(10) + xE) / 2, B + WALL_H / 2, zN + 0.011, { cast: false });
-  box(ctx.root, X(10) - X(6), WALL_H - 2.4, 0.02, dark, (X(6) + X(10)) / 2, B + 2.4 + (WALL_H - 2.4) / 2, zN + 0.011, { cast: false });
-  box(ctx.root, 0.02, WALL_H, zS - zN, dark, xE - 0.011, B + WALL_H / 2, cz, { cast: false });
-  box(ctx.root, xE - xW, WALL_H, 0.02, dark, cx, B + WALL_H / 2, zS - 0.011, { cast: true });
-  box(ctx.root, 0.02, WALL_H, zS - zN, dark, xW + 0.011, B + WALL_H / 2, cz, { cast: true });
-  // south window: flush blackout roller blind, so the desk still sits against the wall
-  const blind = new THREE.MeshStandardMaterial({ color: 0x24232c, roughness: 0.85, envMapIntensity: 0.1 });
-  const wcx = (X(3) + X(13)) / 2;
-  box(ctx.root, X(13) - X(3) + 0.12, 1.98, 0.012, blind, wcx, B + 1.62, zS - 0.028, { cast: false });
-  box(ctx.root, X(13) - X(3) + 0.18, 0.07, 0.05, M.charcoal, wcx, B + 2.64, zS - 0.045, { cast: false });
-  box(ctx.root, X(13) - X(3) + 0.12, 0.03, 0.03, M.brassDark, wcx, B + 0.64, zS - 0.035, { cast: false });
-  // west window: full-height blackout drapes drawn closed; the sofa backs onto them
+  planeMesh(ctx.root, roomW - 0.01, roomD - 0.01, darkFloor, cx, B + 0.018, cz, -Math.PI / 2);
+  box(ctx.root, roomW, 0.03, roomD, dark, cx, ceilY - 0.016, cz, { cast: true });
+  const doorX0 = Math.min(X(6), X(10));
+  const doorX1 = Math.max(X(6), X(10));
+  // north wall, open only at the acoustic door D17 (X 6'..10')
+  box(ctx.root, doorX0 - xW, WALL_H, 0.02, dark, (xW + doorX0) / 2, B + WALL_H / 2, zN + 0.011, { cast: false });
+  box(ctx.root, xE - doorX1, WALL_H, 0.02, dark, (doorX1 + xE) / 2, B + WALL_H / 2, zN + 0.011, { cast: false });
+  box(ctx.root, doorX1 - doorX0, WALL_H - 2.4, 0.02, dark, (doorX0 + doorX1) / 2, B + 2.4 + (WALL_H - 2.4) / 2, zN + 0.011, { cast: false });
+  box(ctx.root, 0.02, WALL_H, roomD, dark, xW + 0.011, B + WALL_H / 2, cz, { cast: true });
+  box(ctx.root, 0.02, WALL_H, roomD, dark, xE - 0.011, B + WALL_H / 2, cz, { cast: false });
+  box(ctx.root, roomW, WALL_H, 0.02, dark, cx, B + WALL_H / 2, zS - 0.011, { cast: true });
+
+  // South window: flush blackout roller blind. The battle station sits in front of it.
+  const winX0 = Math.min(X(3), X(13));
+  const winX1 = Math.max(X(3), X(13));
+  const winW = winX1 - winX0;
+  const winCx = (winX0 + winX1) / 2;
+  box(ctx.root, winW + 0.12, 1.98, 0.012, blindMat, winCx, B + 1.62, zS - 0.028, { cast: false });
+  box(ctx.root, winW + 0.18, 0.07, 0.05, M.charcoal, winCx, B + 2.64, zS - 0.045, { cast: false });
+  box(ctx.root, winW + 0.12, 0.03, 0.03, M.brassDark, winCx, B + 0.64, zS - 0.035, { cast: false });
+  // West window: full-height blackout drapes; the sofa backs onto them.
   closedDrape(ctx, ctx.root, xW + 0.03, B + WALL_H - 0.1, (Z(28) + Z(38)) / 2, Z(38) - Z(28) + 0.9, Math.PI / 2, WALL_H - 0.14, 0x2b2a36, 1);
 
-  rug(ctx, -3.45, B + 0.022, -1.9, 2.9, 3.3, 1, ["#1d1c24", "#5d4d80", "#121117"]);
+  rug(ctx, -3.45, B + 0.026, -1.62, 2.75, 2.95, 1, ["#1d1c24", "#5d4d80", "#121117"]);
 
-  /* OLED wall on the east side, with console, soundbar and PS5 */
-  const tvZ = -2.2;
-  box(ctx.root, 0.05, 1.68, 2.82, M.brassDark, xE - 0.028, B + 1.55, tvZ, { cast: false });
-  box(ctx.root, 0.022, 1.6, 2.74, M.flutedDark, xE - 0.064, B + 1.55, tvZ, { cast: false });
-  rbox(ctx.root, 0.055, 1.38, 2.46, M.black, xE - 0.108, B + 1.55, tvZ, 0.02);
-  const screenMatA = new THREE.MeshBasicMaterial({ map: neonTexture("game"), toneMapped: false });
-  planeMesh(ctx.root, 2.38, 1.34, screenMatA, xE - 0.139, B + 1.55, tvZ, 0, -Math.PI / 2);
-  box(ctx.root, 0.018, 0.032, 2.5, neonViolet, xE - 0.078, B + 0.83, tvZ, { cast: false, receive: false });
-  box(ctx.root, 0.018, 1.46, 0.06, neonTeal, xE - 0.078, B + 1.55, tvZ - 1.26, { cast: false, receive: false });
-  box(ctx.root, 0.018, 1.46, 0.06, neonPink, xE - 0.078, B + 1.55, tvZ + 1.26, { cast: false, receive: false });
-  sideboard(ctx, ctx.root, xE - 0.21, B, tvZ, 2.5, 0.42, 0.48, M.walnutDark, M.flutedDark, Math.PI / 2);
-  rbox(ctx.root, 0.14, 0.08, 1.1, M.charcoal, xE - 0.3, B + 0.664, tvZ, 0.03);
-  // neon sign above the screen
-  const sc = document.createElement("canvas");
-  sc.width = 512;
-  sc.height = 128;
-  const sg = sc.getContext("2d")!;
+  /* ------------------------------------------------------------------ */
+  /*  STATION 1 — media wall (east): OLED, PS5, soundbar                 */
+  /*  Sofa zone x -5.77..-4.78, z -2.92..-0.32 · console x -1.16..-0.72  */
+  /* ------------------------------------------------------------------ */
+  const tvZ = -1.62;
+  const tvW = 2.34;
+  box(ctx.root, 0.05, 1.72, tvW + 0.42, M.brassDark, xE - 0.028, B + 1.56, tvZ, { cast: false });
+  box(ctx.root, 0.022, 1.62, tvW + 0.32, M.flutedDark, xE - 0.064, B + 1.56, tvZ, { cast: false });
+  rbox(ctx.root, 0.055, 1.37, tvW, M.black, xE - 0.108, B + 1.56, tvZ, 0.02);
+  const screenMat = new THREE.MeshBasicMaterial({ map: neonTexture("game"), toneMapped: false });
+  planeMesh(ctx.root, tvW - 0.08, 1.32, screenMat, xE - 0.139, B + 1.56, tvZ, 0, -Math.PI / 2);
+  box(ctx.root, 0.018, 0.03, tvW + 0.04, violet, xE - 0.078, B + 0.84, tvZ, { cast: false, receive: false });
+  for (const s of [-1, 1]) {
+    box(ctx.root, 0.018, 1.46, 0.055, s < 0 ? teal : pink, xE - 0.078, B + 1.56, tvZ + s * (tvW / 2 + 0.09), { cast: false, receive: false });
+  }
+  sideboard(ctx, ctx.root, xE - 0.21, B, tvZ, 2.4, 0.42, 0.48, M.walnutDark, M.flutedDark, Math.PI / 2);
+  ctx.world.box(xE - 0.46, xE - 0.01, tvZ - 1.2, tvZ + 1.2, B, B + 0.64, "media console");
+  // soundbar on the console
+  rbox(ctx.root, 0.14, 0.085, 1.1, M.charcoal, xE - 0.3, B + 0.664, tvZ, 0.03, { cast: false });
+  // GAME ON neon sign above the screen
+  const signC = document.createElement("canvas");
+  signC.width = 512;
+  signC.height = 128;
+  const sg = signC.getContext("2d")!;
   sg.font = "700 84px Arial, sans-serif";
   sg.textAlign = "center";
   sg.textBaseline = "middle";
@@ -395,10 +415,10 @@ function buildGaming(ctx: Ctx) {
   sg.fillStyle = "#ffd6ec";
   sg.fillText("GAME ON", 256, 68);
   sg.fillText("GAME ON", 256, 68);
-  const signTex = new THREE.CanvasTexture(sc);
+  const signTex = new THREE.CanvasTexture(signC);
   signTex.colorSpace = THREE.SRGBColorSpace;
-  planeMesh(ctx.root, 1.5, 0.375, new THREE.MeshBasicMaterial({ map: signTex, transparent: true, toneMapped: false, depthWrite: false }), xE - 0.03, B + 2.62, tvZ, 0, -Math.PI / 2);
-  // PS5 standing on the console, with a controller beside it
+  planeMesh(ctx.root, 1.5, 0.375, new THREE.MeshBasicMaterial({ map: signTex, transparent: true, toneMapped: false, depthWrite: false }), xE - 0.03, B + 2.64, tvZ, 0, -Math.PI / 2);
+  // PS5 standing on the console, controller on charge
   const psX = xE - 0.3;
   const psZ = tvZ + 0.98;
   const psY = B + 0.625;
@@ -406,6 +426,17 @@ function buildGaming(ctx: Ctx) {
   rbox(ctx.root, 0.05, 0.38, 0.25, M.black, psX, psY + 0.22, psZ, 0.015);
   for (const s of [-1, 1]) rbox(ctx.root, 0.022, 0.4, 0.27, M.whitePlastic, psX + s * 0.04, psY + 0.23, psZ, 0.01, { rz: s * -0.04 });
   box(ctx.root, 0.008, 0.3, 0.012, psBlue, psX - 0.03, psY + 0.24, psZ - 0.128, { cast: false, receive: false });
+
+  /* slim three-seat sofa opposite the TV, walkway behind the coffee table kept clear */
+  sofa(ctx, ctx.root, -5.28, B, -1.62, -Math.PI / 2, 2.55, 0.93, M.leatherCharcoal, M.terracotta, 3);
+  box(ctx.root, 0.02, 0.014, 2.35, violet, -4.83, B + 0.085, -1.62, { cast: false, receive: false });
+  ctx.world.box(-5.77, -4.78, -2.92, -0.32, B, B + 0.92, "gaming sofa");
+
+  /* coffee table ± controller pad between sofa and TV (keeps 1.9 m in front of the TV) */
+  rbox(ctx.root, 0.56, 0.065, 1.05, M.charcoal, -4.08, B + 0.39, -1.62, 0.03, { cast: true });
+  for (const a of [-1, 1]) for (const b of [-1, 1]) rbox(ctx.root, 0.045, 0.36, 0.045, M.brassDark, -4.08 + a * 0.2, B + 0.18, -1.62 + b * 0.42, 0.02, { cast: false });
+  ctx.world.box(-4.36, -3.8, -2.15, -1.1, B, B + 0.45, "gaming table");
+  rbox(ctx.root, 0.24, 0.02, 0.32, M.linenLight, -4.08, B + 0.436, -1.86, 0.012, { cast: false });
   const padAt = (px: number, py: number, pz: number, ry: number) => {
     const g = group(ctx.root, px, py, pz, ry);
     rbox(g, 0.16, 0.04, 0.085, M.whitePlastic, 0, 0.02, 0, 0.018, { cast: false });
@@ -414,183 +445,171 @@ function buildGaming(ctx: Ctx) {
     box(g, 0.05, 0.004, 0.006, psBlue, 0, 0.041, -0.036, { cast: false, receive: false });
     for (const s of [-1, 1]) cyl(g, 0.012, 0.012, 0.012, M.black, s * 0.035, 0.046, 0.018, { seg: 10, cast: false });
   };
-  padAt(psX - 0.02, psY, psZ - 0.32, Math.PI / 2);
+  padAt(-4.06, B + 0.423, -1.45, 0.4);
+  padAt(-4.1, B + 0.423, -1.78, 2.0);
 
-  /* sofa pushed right back against the curtained window, table and bean bags */
-  sofa(ctx, ctx.root, -5.3, B, -1.9, -Math.PI / 2, 2.7, 0.93, M.leatherCharcoal, M.terracotta, 3);
-  box(ctx.root, 0.02, 0.014, 2.5, neonViolet, -4.83, B + 0.06, -1.9, { cast: false, receive: false });
-  const tX = -4.12;
-  const tZ = -1.9;
-  box(ctx.root, 0.64, 0.065, 1.15, M.charcoal, tX, B + 0.38, tZ, { cast: true });
-  for (const a of [-1, 1]) for (const b of [-1, 1]) box(ctx.root, 0.05, 0.34, 0.05, M.brassDark, tX + a * 0.24, B + 0.17, tZ + b * 0.46, {});
-  ctx.world.box(tX - 0.33, tX + 0.33, tZ - 0.59, tZ + 0.59, B, B + 0.45, "gaming table");
-  padAt(tX - 0.02, B + 0.413, tZ - 0.25, 1.9);
-  padAt(tX + 0.05, B + 0.413, tZ + 0.3, 1.2);
-  // Bean bags tucked cleanly in the NW lounge corner & beside the rug so the arcade & sim stay spacious
-  for (const [bx, bz, bm] of [
-    [-5.18, -3.86, M.terracotta],
-    [-2.96, -0.92, neonBagMaterial(false)],
-  ] as [number, number, THREE.Material][]) {
-    ball(ctx.root, 0.38, bm, bx, B + 0.3, bz, { sy: 0.72, sx: 1.02, sz: 0.9, seg: 18 });
-    ball(ctx.root, 0.2, bm, bx, B + 0.56, bz, { sy: 0.35, seg: 14, cast: false });
-    ctx.world.box(bx - 0.38, bx + 0.38, bz - 0.36, bz + 0.36, B, B + 0.55, "bean bag");
+  /* bean bag in the north-west lounge corner, 0.6 m clear of the door swing */
+  ball(ctx.root, 0.38, neonBagMaterial(false), -5.18, B + 0.3, -3.62, { sy: 0.72, sx: 1.02, sz: 0.9, seg: 18 });
+  ball(ctx.root, 0.2, neonBagMaterial(false), -5.18, B + 0.56, -3.62, { sy: 0.35, seg: 14, cast: false });
+  ctx.world.box(-5.56, -4.8, -4.0, -3.24, B, B + 0.55, "bean bag");
+
+  /* ------------------------------------------------------------------ */
+  /*  STATION 2 — three-screen battle station (south wall, west half)    */
+  /*  Desk x -5.13..-2.77, z 0.70..1.36 · chair z 0.05..0.67             */
+  /* ------------------------------------------------------------------ */
+  const desX = -3.95;
+  const deskZ = zS - 0.34;
+  const deskW = 2.36;
+  const deskDepth = 0.66;
+  const deskTopY = B + 0.772;
+  rbox(ctx.root, deskW, 0.05, deskDepth, M.walnutDark, desX, deskTopY - 0.025, deskZ, 0.03, { cast: true });
+  for (const s of [-1, 1]) {
+    rbox(ctx.root, 0.42, 0.62, 0.52, M.charcoal, desX + s * (deskW / 2 - 0.28), B + 0.31, deskZ + 0.02, 0.03, { cast: true });
+    for (let d = 0; d < 2; d++) box(ctx.root, 0.34, 0.015, 0.012, M.brassDark, desX + s * (deskW / 2 - 0.28), B + 0.31 + d * 0.22, deskZ - 0.245, { cast: false });
   }
+  ctx.world.box(desX - deskW / 2, desX + deskW / 2, deskZ - deskDepth / 2, zS, B, B + 0.82, "gaming desk");
+  // cable tray and under-desk ambient strip
+  box(ctx.root, deskW - 0.34, 0.03, 0.06, M.charcoal, desX, B + 0.69, deskZ + 0.22, { cast: false });
+  box(ctx.root, deskW - 0.3, 0.012, 0.02, teal, desX, B + 0.725, deskZ - 0.3, { cast: false, receive: false });
 
-  /* battle station on the south wall: screens at the back, keyboard at the front */
-  const desX = -4.26;
-  const deskZ = zS - 0.33;
-  rbox(ctx.root, 2.56, 0.055, 0.62, M.walnutDark, desX, B + 0.76, deskZ, 0.03);
-  for (const s of [-1, 1]) box(ctx.root, 0.06, 0.72, 0.55, M.charcoal, desX + s * 1.18, B + 0.38, deskZ, { cast: true });
-  box(ctx.root, 2.3, 0.014, 0.02, neonTeal, desX, B + 0.72, deskZ - 0.3, { cast: false, receive: false });
-  ctx.world.box(desX - 1.3, desX + 1.3, deskZ - 0.33, zS, B, B + 0.8, "gaming desk");
   const monMat = new THREE.MeshBasicMaterial({ map: neonTexture("monitor"), toneMapped: false });
-  const deskTop = B + 0.7875;
-  // One shared riser carries all three screens at the same height, feet on the desk.
-  rbox(ctx.root, 2.06, 0.035, 0.26, M.charcoal, desX, deskTop + 0.018, deskZ + 0.14, 0.012);
-  box(ctx.root, 2.0, 0.008, 0.014, neonTeal, desX, deskTop + 0.038, deskZ + 0.015, { cast: false, receive: false });
-  for (const s of [-1, 1]) box(ctx.root, 0.05, 0.035, 0.22, M.black, desX + s * 0.9, deskTop + 0.018, deskZ + 0.14, { cast: false });
-  (
-    [
-      [desX, 0.9, 0.5, 0.86, 0.48, 0],
-      [desX - 0.72, 0.86, 0.47, 0.62, 0.4, 0.3],
-      [desX + 0.72, 0.86, 0.47, 0.62, 0.4, -0.3],
-    ] as number[][]
-  ).forEach(([mx, mh, mz, mw, mh2, ang]) => {
-    const standH = 0.16;
-    const cy = deskTop + 0.035 + standH + mh2 / 2;
-    const mg = group(ctx.root, mx, cy, deskZ + (mz - 0.72), Math.PI + ang);
-    rbox(mg, mw + 0.03, mh2 + 0.03, 0.03, M.black, 0, 0, -0.02, 0.01);
-    planeMesh(mg, mw, mh2, monMat, 0, 0, -0.002);
-    box(mg, 0.05, 0.006, 0.006, neonViolet, 0, -mh2 / 2 - 0.012, -0.006, { cast: false, receive: false });
-    // neck and foot, both measured down to the riser
-    box(mg, 0.05, standH, 0.04, M.charcoal, 0, -mh2 / 2 - standH / 2, -0.03, { cast: false });
-    rbox(mg, 0.24, 0.016, 0.16, M.charcoal, 0, -mh2 / 2 - standH + 0.008, -0.02, 0.006, { cast: false });
-    void mh;
-  });
-  // Tower on the floor at the end of the desk, glass side turned into the room.
-  const towX = desX + 1.44;
-  rbox(ctx.root, 0.24, 0.52, 0.48, M.charcoal, towX, B + 0.27, deskZ - 0.02, 0.02);
-  for (const s of [-1, 1]) box(ctx.root, 0.2, 0.02, 0.42, M.black, towX, B + 0.02, deskZ - 0.02 + s * 0.0, { cast: false });
-  box(ctx.root, 0.012, 0.44, 0.4, M.glassDark, towX - 0.126, B + 0.28, deskZ - 0.02, { cast: false });
+  const standH = 0.15;
+  for (const sc of [
+    { dx: 0, w: 0.92, h: 0.5, ang: 0, dz: 0.17 },
+    { dx: -0.78, w: 0.74, h: 0.42, ang: 0.3, dz: 0.11 },
+    { dx: 0.78, w: 0.74, h: 0.42, ang: -0.3, dz: 0.11 },
+  ]) {
+    const cy = deskTopY + 0.035 + standH + sc.h / 2;
+    const mg = group(ctx.root, desX + sc.dx, cy, deskZ + sc.dz, Math.PI + sc.ang);
+    rbox(mg, sc.w + 0.03, sc.h + 0.035, 0.035, M.black, 0, 0, 0, 0.012, { cast: true });
+    planeMesh(mg, sc.w, sc.h, monMat, 0, 0, 0.02);
+    box(mg, sc.w * 0.35, 0.006, 0.006, violet, 0, -sc.h / 2 - 0.012, 0.022, { cast: false, receive: false });
+    box(mg, 0.055, standH, 0.05, M.charcoal, 0, -sc.h / 2 - standH / 2 - 0.018, -0.005, { cast: false });
+    rbox(mg, 0.26, 0.016, 0.18, M.charcoal, 0, -sc.h / 2 - standH - 0.012, -0.005, 0.006, { cast: false });
+  }
+  // tower on the floor at the right-hand end of the desk, glass side toward the room
+  const towX = desX + deskW / 2 + 0.16;
+  const towZ = deskZ + 0.06;
+  rbox(ctx.root, 0.24, 0.52, 0.48, M.charcoal, towX, B + 0.27, towZ, 0.02, { cast: true });
+  box(ctx.root, 0.012, 0.44, 0.4, M.glassDark, towX - 0.126, B + 0.28, towZ, { cast: false });
   for (const fy of [0.16, 0.32]) {
-    mesh(ctx.root, new THREE.TorusGeometry(0.062, 0.011, 8, 24), neonTeal, towX - 0.132, B + fy, deskZ - 0.11, { ry: Math.PI / 2, cast: false, receive: false });
-    mesh(ctx.root, new THREE.TorusGeometry(0.062, 0.011, 8, 24), neonViolet, towX - 0.132, B + fy, deskZ + 0.07, { ry: Math.PI / 2, cast: false, receive: false });
+    mesh(ctx.root, new THREE.TorusGeometry(0.062, 0.011, 8, 24), teal, towX - 0.132, B + fy, towZ - 0.09, { ry: Math.PI / 2, cast: false, receive: false });
+    mesh(ctx.root, new THREE.TorusGeometry(0.062, 0.011, 8, 24), violet, towX - 0.132, B + fy, towZ + 0.09, { ry: Math.PI / 2, cast: false, receive: false });
   }
-  box(ctx.root, 0.008, 0.3, 0.012, neonPink, towX - 0.132, B + 0.3, deskZ + 0.19, { cast: false, receive: false });
-  ctx.world.box(towX - 0.14, towX + 0.14, deskZ - 0.28, deskZ + 0.24, B, B + 0.55, "pc tower");
-  // desk mat, keyboard, mouse — all flat on the desk, in front of the screens
-  box(ctx.root, 0.9, 0.006, 0.3, M.flutedDark, desX - 0.05, deskTop + 0.004, deskZ - 0.14, { cast: false });
-  box(ctx.root, 0.48, 0.022, 0.17, M.charcoal, desX - 0.08, deskTop + 0.018, deskZ - 0.14, { cast: false });
-  for (let r = 0; r < 3; r++) box(ctx.root, 0.42, 0.008, 0.028, neonViolet, desX - 0.08, deskTop + 0.032, deskZ - 0.185 + r * 0.045, { cast: false, receive: false });
-  ball(ctx.root, 0.055, M.charcoal, desX + 0.33, deskTop + 0.026, deskZ - 0.13, { sx: 0.9, sy: 0.45, sz: 1.25, seg: 12, cast: false });
-  // headset on a stand at the other end
-  cyl(ctx.root, 0.075, 0.09, 0.016, M.charcoal, desX - 1.06, deskTop + 0.008, deskZ - 0.06, { seg: 16, cast: false });
-  cyl(ctx.root, 0.012, 0.012, 0.3, M.charcoal, desX - 1.06, deskTop + 0.16, deskZ - 0.06, { seg: 10, cast: false });
-  mesh(ctx.root, new THREE.TorusGeometry(0.085, 0.016, 8, 20, Math.PI), M.leatherCharcoal, desX - 1.06, deskTop + 0.3, deskZ - 0.06, { rz: Math.PI, cast: false });
-  for (const s of [-1, 1]) rbox(ctx.root, 0.035, 0.1, 0.075, M.leatherCharcoal, desX - 1.06 + s * 0.085, deskTop + 0.26, deskZ - 0.06, 0.02, { cast: false });
-  const gchair = group(ctx.root, desX - 0.08, B, 0.16, Math.PI);
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0x7b3b2c, roughness: 0.7 });
-  box(gchair, 0.56, 0.1, 0.56, seatMat, 0, 0.48, 0, { cast: true });
-  rbox(gchair, 0.5, 0.72, 0.1, seatMat, 0, 0.93, 0.27, 0.04, { rx: -0.1 });
-  box(gchair, 0.28, 0.2, 0.055, M.charcoal, 0, 1.34, 0.31, { rx: -0.1, cast: false });
-  for (const s of [-1, 1]) {
-    box(gchair, 0.07, 0.07, 0.34, M.charcoal, s * 0.32, 0.67, 0.02, { cast: false });
-    box(gchair, 0.055, 0.26, 0.055, M.charcoal, s * 0.32, 0.56, 0.08, { cast: false });
-  }
-  cyl(gchair, 0.38, 0.38, 0.05, M.charcoal, 0, 0.12, 0, { seg: 5 });
-  cyl(gchair, 0.045, 0.06, 0.4, M.steel, 0, 0.3, 0, { seg: 12 });
-  ctx.world.box(desX - 0.45, desX + 0.3, -0.2, 0.55, B, B + 1.35, "gaming chair");
+  box(ctx.root, 0.008, 0.3, 0.012, pink, towX - 0.132, B + 0.3, towZ + 0.2, { cast: false, receive: false });
+  ctx.world.box(towX - 0.14, towX + 0.14, towZ - 0.26, towZ + 0.26, B, B + 0.55, "pc tower");
 
-  /* racing simulator: positioned in the clear NE bay, facing south with hex lights behind */
-  const rig = group(ctx.root, -2.05, B, -3.32);
-  const seatRed = new THREE.MeshStandardMaterial({ color: 0xa3202c, roughness: 0.6 });
-  box(rig, 0.6, 0.05, 1.6, M.charcoal, 0, 0.06, 0, {});
-  for (const s of [-1, 1]) box(rig, 0.05, 0.09, 1.6, M.iron, s * 0.3, 0.075, 0, { cast: false });
-  box(rig, 0.5, 0.012, 1.5, neonTeal, 0, 0.028, 0, { cast: false, receive: false });
-  rbox(rig, 0.5, 0.12, 0.5, M.leatherCharcoal, 0, 0.3, -0.45, 0.05);
-  rbox(rig, 0.5, 0.78, 0.12, M.leatherCharcoal, 0, 0.72, -0.72, 0.05, { rx: -0.16 });
-  for (const s of [-1, 1]) {
-    rbox(rig, 0.07, 0.2, 0.46, seatRed, s * 0.25, 0.4, -0.45, 0.03);
-    rbox(rig, 0.07, 0.5, 0.1, seatRed, s * 0.25, 0.8, -0.7, 0.03, { rx: -0.16 });
-    box(rig, 0.06, 0.64, 0.06, M.iron, s * 0.25, 0.4, 0.34, { rx: 0.22 });
-  }
-  rbox(rig, 0.26, 0.16, 0.08, seatRed, 0, 1.17, -0.8, 0.03, { rx: -0.16 });
-  box(rig, 0.56, 0.05, 0.3, M.charcoal, 0, 0.72, 0.38, {});
-  cyl(rig, 0.035, 0.035, 0.24, M.charcoal, 0, 0.8, 0.22, { rx: Math.PI / 2 - 0.3, seg: 12 });
-  mesh(rig, new THREE.TorusGeometry(0.155, 0.02, 10, 30), M.rubber, 0, 0.84, 0.09, { rx: 0.3 });
-  box(rig, 0.28, 0.03, 0.016, M.charcoal, 0, 0.84, 0.09, { rx: 0.3, cast: false });
-  box(rig, 0.03, 0.15, 0.016, M.charcoal, 0, 0.78, 0.11, { rx: 0.3, cast: false });
-  box(rig, 0.03, 0.012, 0.01, neonPink, 0, 0.99, 0.045, { cast: false, receive: false });
-  box(rig, 0.56, 0.04, 0.26, M.iron, 0, 0.1, 0.62, { cast: false });
-  for (let i = 0; i < 3; i++) box(rig, 0.08, 0.16, 0.02, M.steel, -0.16 + i * 0.16, 0.2, 0.62, { rx: -0.6, cast: false });
-  box(rig, 0.1, 0.3, 0.12, M.charcoal, -0.36, 0.5, 0.02, {});
-  cyl(rig, 0.012, 0.012, 0.16, M.steel, -0.36, 0.72, 0.02, { seg: 8, cast: false });
-  ball(rig, 0.03, seatRed, -0.36, 0.81, 0.02, { seg: 10, cast: false });
-  // screen frame: uprights run the full height and the panel bolts between them
-  for (const s of [-1, 1]) {
-    box(rig, 0.05, 1.5, 0.05, M.iron, s * 0.53, 0.75, 0.86, {});
-    box(rig, 0.16, 0.04, 0.3, M.iron, s * 0.53, 0.03, 0.8, { cast: false });
-  }
-  box(rig, 1.11, 0.05, 0.05, M.iron, 0, 1.48, 0.86, { cast: false });
-  box(rig, 1.11, 0.04, 0.05, M.iron, 0, 1.0, 0.86, { cast: false });
-  for (const s of [-1, 1]) box(rig, 0.04, 0.04, 0.42, M.iron, s * 0.53, 1.24, 0.66, { cast: false });
-  rbox(rig, 1.04, 0.46, 0.04, M.black, 0, 1.24, 0.845, 0.012);
-  planeMesh(rig, 1.0, 0.42, new THREE.MeshBasicMaterial({ map: neonTexture("game"), toneMapped: false }), 0, 1.24, 0.822, 0, Math.PI);
-  box(rig, 1.0, 0.01, 0.012, neonTeal, 0, 0.995, 0.822, { cast: false, receive: false });
-  ctx.world.box(-2.62, -1.48, -4.16, -2.4, B, B + 1.5, "racing simulator");
+  // desk mat, keyboard, mouse, headset hook and a mug
+  box(ctx.root, 0.95, 0.006, 0.3, M.flutedDark, desX - 0.08, deskTopY + 0.004, deskZ - 0.12, { cast: false });
+  box(ctx.root, 0.5, 0.02, 0.17, M.charcoal, desX - 0.1, deskTopY + 0.014, deskZ - 0.13, { cast: false });
+  for (let r = 0; r < 3; r++) box(ctx.root, 0.44, 0.008, 0.028, violet, desX - 0.1, deskTopY + 0.028, deskZ - 0.175 + r * 0.045, { cast: false, receive: false });
+  ball(ctx.root, 0.055, M.charcoal, desX + 0.36, deskTopY + 0.028, deskZ - 0.12, { sx: 0.9, sy: 0.42, sz: 1.25, seg: 12, cast: false });
+  cyl(ctx.root, 0.075, 0.09, 0.016, M.charcoal, desX - 1.0, deskTopY + 0.008, deskZ - 0.06, { seg: 16, cast: false });
+  cyl(ctx.root, 0.012, 0.012, 0.3, M.charcoal, desX - 1.0, deskTopY + 0.16, deskZ - 0.06, { seg: 10, cast: false });
+  mesh(ctx.root, new THREE.TorusGeometry(0.085, 0.016, 8, 20, Math.PI), M.leatherCharcoal, desX - 1.0, deskTopY + 0.3, deskZ - 0.06, { rz: Math.PI, cast: false });
+  for (const s of [-1, 1]) rbox(ctx.root, 0.035, 0.1, 0.075, M.leatherCharcoal, desX - 1.0 + s * 0.085, deskTopY + 0.26, deskZ - 0.06, 0.02, { cast: false });
+  cyl(ctx.root, 0.038, 0.032, 0.09, M.ceramic, desX - 0.56, deskTopY + 0.045, deskZ + 0.1, { seg: 16, cast: false });
 
-  /* arcade cabinet flat against the open south wall, facing north with >1.7m clear playing floor */
-  const arcX = -1.45;
-  const arcZ = 0.99;
-  const arcade = group(ctx.root, arcX, B, arcZ, 0);
+  // racing-style gaming chair, fully clear of the desk front edge and the walkway
+  const chairX = desX;
+  const chairZ = deskZ - 0.67;
+  rbox(ctx.root, 0.55, 0.1, 0.55, M.leatherCharcoal, chairX, B + 0.47, chairZ, 0.06, { cast: true });
+  rbox(ctx.root, 0.52, 0.78, 0.12, M.leatherCharcoal, chairX, B + 0.93, chairZ - 0.27, 0.06, { rx: -0.1, cast: true });
+  rbox(ctx.root, 0.2, 0.16, 0.1, seatRed, chairX, B + 1.36, chairZ - 0.32, 0.04, { rx: -0.1, cast: false });
+  for (const s of [-1, 1]) {
+    rbox(ctx.root, 0.08, 0.055, 0.36, seatRed, chairX + s * 0.3, B + 0.7, chairZ - 0.02, 0.03, { cast: false });
+    rbox(ctx.root, 0.05, 0.24, 0.08, M.charcoal, chairX + s * 0.3, B + 0.58, chairZ - 0.08, 0.02, { cast: false });
+    rbox(ctx.root, 0.06, 0.42, 0.14, seatRed, chairX + s * 0.24, B + 1.0, chairZ - 0.27, 0.03, { rx: -0.1, cast: false });
+  }
+  cyl(ctx.root, 0.045, 0.045, 0.38, M.iron, chairX, B + 0.24, chairZ, { seg: 14 });
+  for (let i = 0; i < 5; i++) {
+    const a2 = (i / 5) * TAU;
+    box(ctx.root, 0.48, 0.045, 0.06, M.charcoal, chairX + Math.cos(a2) * 0.22, B + 0.08, chairZ + Math.sin(a2) * 0.22, { ry: -a2, cast: false });
+    ball(ctx.root, 0.045, M.rubber, chairX + Math.cos(a2) * 0.43, B + 0.048, chairZ + Math.sin(a2) * 0.43, { seg: 10, cast: false });
+  }
+  ctx.world.box(chairX - 0.32, chairX + 0.32, chairZ - 0.36, chairZ + 0.32, B, B + 1.3, "gaming chair");
+
+  /* ------------------------------------------------------------------ */
+  /*  STATION 3 — racing simulator (south-east corner)                   */
+  /*  Footprint x -2.38..-1.26, z -0.56..1.24 · 0.10 m clear of console  */
+  /* ------------------------------------------------------------------ */
+  const simX = -1.82;
+  const simZ = 0.3;
+  const sim = group(ctx.root, simX, B, simZ, 0);
+  box(sim, 0.6, 0.05, 1.6, M.charcoal, 0, 0.06, 0, {});
+  for (const s of [-1, 1]) box(sim, 0.05, 0.09, 1.6, M.iron, s * 0.3, 0.075, 0, { cast: false });
+  box(sim, 0.5, 0.012, 1.5, teal, 0, 0.028, 0, { cast: false, receive: false });
+  rbox(sim, 0.5, 0.12, 0.5, M.leatherCharcoal, 0, 0.3, -0.45, 0.05);
+  rbox(sim, 0.5, 0.78, 0.12, M.leatherCharcoal, 0, 0.72, -0.72, 0.05, { rx: -0.16 });
+  for (const s of [-1, 1]) {
+    rbox(sim, 0.07, 0.2, 0.46, seatRed, s * 0.25, 0.4, -0.45, 0.03);
+    rbox(sim, 0.07, 0.5, 0.1, seatRed, s * 0.25, 0.8, -0.7, 0.03, { rx: -0.16 });
+    box(sim, 0.06, 0.64, 0.06, M.iron, s * 0.25, 0.4, 0.34, { rx: 0.22 });
+  }
+  rbox(sim, 0.26, 0.16, 0.08, seatRed, 0, 1.17, -0.8, 0.03, { rx: -0.16 });
+  box(sim, 0.56, 0.05, 0.3, M.charcoal, 0, 0.72, 0.38, {});
+  cyl(sim, 0.035, 0.035, 0.24, M.charcoal, 0, 0.8, 0.22, { rx: Math.PI / 2 - 0.3, seg: 12 });
+  mesh(sim, new THREE.TorusGeometry(0.155, 0.02, 10, 30), M.rubber, 0, 0.84, 0.09, { rx: 0.3 });
+  box(sim, 0.28, 0.03, 0.016, M.charcoal, 0, 0.84, 0.09, { rx: 0.3, cast: false });
+  box(sim, 0.03, 0.15, 0.016, M.charcoal, 0, 0.78, 0.11, { rx: 0.3, cast: false });
+  box(sim, 0.03, 0.012, 0.01, pink, 0, 0.99, 0.045, { cast: false, receive: false });
+  box(sim, 0.56, 0.04, 0.26, M.iron, 0, 0.1, 0.62, { cast: false });
+  for (let i = 0; i < 3; i++) box(sim, 0.08, 0.16, 0.02, M.steel, -0.16 + i * 0.16, 0.2, 0.62, { rx: -0.6, cast: false });
+  box(sim, 0.1, 0.3, 0.12, M.charcoal, -0.36, 0.5, 0.02, {});
+  cyl(sim, 0.012, 0.012, 0.16, M.steel, -0.36, 0.72, 0.02, { seg: 8, cast: false });
+  ball(sim, 0.03, seatRed, -0.36, 0.81, 0.02, { seg: 10, cast: false });
+  for (const s of [-1, 1]) {
+    box(sim, 0.05, 1.5, 0.05, M.iron, s * 0.53, 0.75, 0.86, {});
+    box(sim, 0.16, 0.04, 0.3, M.iron, s * 0.53, 0.03, 0.8, { cast: false });
+  }
+  box(sim, 1.11, 0.05, 0.05, M.iron, 0, 1.48, 0.86, { cast: false });
+  box(sim, 1.11, 0.04, 0.05, M.iron, 0, 1.0, 0.86, { cast: false });
+  for (const s of [-1, 1]) box(sim, 0.04, 0.04, 0.42, M.iron, s * 0.53, 1.24, 0.66, { cast: false });
+  rbox(sim, 1.04, 0.46, 0.04, M.black, 0, 1.24, 0.845, 0.012);
+  planeMesh(sim, 1.0, 0.42, monMat, 0, 1.24, 0.822, 0, Math.PI);
+  box(sim, 1.0, 0.01, 0.012, teal, 0, 0.995, 0.822, { cast: false, receive: false });
+  ctx.world.box(simX - 0.56, simX + 0.56, simZ - 0.88, simZ + 0.96, B, B + 1.5, "racing simulator");
+
+  /* ------------------------------------------------------------------ */
+  /*  STATION 4 — arcade cabinet (north wall, east of the door)          */
+  /*  Cabinet z -4.48..-3.74, facing south · play mat z -3.17             */
+  /* ------------------------------------------------------------------ */
+  const arcX = -1.3;
+  const arcZ = zN + 0.36;
+  const arcade = group(ctx.root, arcX, B, arcZ, Math.PI);
   rbox(arcade, 0.78, 1.82, 0.64, M.charcoal, 0, 0.91, 0, 0.035);
-  // Glowing neon marquee header
   box(arcade, 0.74, 0.24, 0.035, M.black, 0, 1.7, -0.33, { cast: false });
-  box(arcade, 0.68, 0.18, 0.014, neonPink, 0, 1.7, -0.352, { cast: false, receive: false });
-  // Vertical neon edge trim stripes
-  for (const s of [-1, 1]) {
-    box(arcade, 0.02, 1.78, 0.02, neonTeal, s * 0.38, 0.9, -0.32, { cast: false, receive: false });
-  }
+  box(arcade, 0.68, 0.18, 0.014, pink, 0, 1.7, -0.352, { cast: false, receive: false });
+  for (const s of [-1, 1]) box(arcade, 0.02, 1.78, 0.02, teal, s * 0.38, 0.9, -0.32, { cast: false, receive: false });
   planeMesh(arcade, 0.58, 0.38, monMat, 0, 1.3, -0.327, 0, Math.PI);
   box(arcade, 0.66, 0.075, 0.34, M.walnutDark, 0, 0.98, -0.4, { rx: 0.25, cast: false });
-  // Twin joysticks & 6 arcade buttons
   for (const jx of [-0.2, 0.04]) {
     cyl(arcade, 0.016, 0.022, 0.14, M.chrome, jx, 1.07, -0.46, { rz: 0.08 });
-    ball(arcade, 0.03, jx < 0 ? neonPink : neonTeal, jx, 1.15, -0.46, { cast: false, seg: 12 });
+    ball(arcade, 0.03, jx < 0 ? pink : teal, jx, 1.15, -0.46, { cast: false, seg: 12 });
   }
-  for (let i = 0; i < 3; i++) {
-    ball(arcade, 0.022, [neonTeal, neonViolet, neonPink][i], 0.16 + i * 0.055, 1.045, -0.47, { cast: false, seg: 10 });
-  }
+  for (let i = 0; i < 3; i++) ball(arcade, 0.022, [teal, violet, pink][i], 0.16 + i * 0.055, 1.045, -0.47, { cast: false, seg: 10 });
   box(arcade, 0.72, 0.42, 0.02, M.flutedDark, 0, 0.46, -0.33, { cast: false });
-  // Illuminated play mat flat on the floor right in front — marks the generous standing zone
-  box(ctx.root, 1.15, 0.008, 0.85, M.charcoal, arcX, B + 0.022, arcZ - 0.82, { cast: false, receive: true });
-  box(ctx.root, 1.19, 0.006, 0.025, neonTeal, arcX, B + 0.023, arcZ - 1.24, { cast: false, receive: false });
-  box(ctx.root, 1.19, 0.006, 0.025, neonPink, arcX, B + 0.023, arcZ - 0.4, { cast: false, receive: false });
-  ctx.world.box(arcX - 0.42, arcX + 0.42, arcZ - 0.56, arcZ + 0.36, B, B + 1.85, "arcade");
+  ctx.world.box(arcX - 0.44, arcX + 0.44, zN, arcZ + 0.36, B, B + 1.85, "arcade");
+  box(ctx.root, 1.15, 0.008, 0.85, M.charcoal, arcX, B + 0.024, arcZ + 0.95, { cast: false, receive: true });
+  box(ctx.root, 1.19, 0.006, 0.025, teal, arcX, B + 0.025, arcZ + 0.53, { cast: false, receive: false });
+  box(ctx.root, 1.19, 0.006, 0.025, pink, arcX, B + 0.025, arcZ + 1.37, { cast: false, receive: false });
 
-  /* gaming lights: two ceiling rings, corner bars and a honeycomb of wall panels */
-  coveRing(ctx, ctx.root, xW + 0.1, xE - 0.1, zN + 0.1, zS - 0.1, ceilY - 0.03, neonViolet);
-  coveRing(ctx, ctx.root, xW + 1.0, xE - 1.0, zN + 1.0, zS - 1.0, ceilY - 0.03, neonTeal);
+  /* ------------------------------------------------------------------ */
+  /*  Layers of neon: cove rings, corner bars and soft fill lights       */
+  /* ------------------------------------------------------------------ */
+  coveRing(ctx, ctx.root, xW + 0.1, xE - 0.1, zN + 0.1, zS - 0.1, ceilY - 0.03, violet);
+  coveRing(ctx, ctx.root, xW + 1.0, xE - 1.0, zN + 1.0, zS - 1.0, ceilY - 0.03, teal);
   for (const [bx, bz, m] of [
-    [xW + 0.08, zN + 0.08, neonPink],
-    [xE - 0.08, zN + 0.08, neonTeal],
-    [xE - 0.08, zS - 0.08, neonPink],
-  ] as [number, number, THREE.Material][]) box(ctx.root, 0.03, WALL_H - 0.3, 0.03, m, bx, B + WALL_H / 2, bz, { cast: false, receive: false });
-  const hexGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.025, 6);
-  const hexCols = [neonViolet, neonTeal, neonPink];
-  [
-    [-2.62, 1.86],
-    [-2.32, 2.03],
-    [-2.02, 1.86],
-    [-1.72, 2.03],
-    [-1.42, 1.86],
-    [-2.32, 1.69],
-    [-1.72, 1.69],
-  ].forEach(([px, py], i) => {
-    mesh(ctx.root, hexGeo, hexCols[i % 3], px, B + py, zN + 0.036, { rx: Math.PI / 2, cast: false, receive: false });
-  });
-  fillLight(ctx, 0x9c84ff, 7.5, 7.5, -3.2, ceilY - 0.5, -1.8);
-  fillLight(ctx, 0xff4fa8, 3.8, 4.5, -2.6, B + 1.4, 0.1);
+    [xW + 0.08, zN + 0.08, pink],
+    [xE - 0.08, zN + 0.08, teal],
+    [xE - 0.08, zS - 0.08, pink],
+    [xW + 0.08, zS - 0.08, teal],
+  ] as [number, number, THREE.Material][]) {
+    box(ctx.root, 0.03, WALL_H - 0.3, 0.03, m, bx, B + WALL_H / 2, bz, { cast: false, receive: false });
+  }
+  fillLight(ctx, 0x9c84ff, 6.0, 7.5, -3.2, ceilY - 0.5, -1.8);
+  fillLight(ctx, 0xff4fa8, 2.8, 4.5, -1.5, B + 1.5, -3.2);
+  fillLight(ctx, 0xffc48a, 1.4, 3.0, desX, B + 1.25, deskZ - 0.4);
 }
 
 function neonBagMaterial(teal: boolean) {

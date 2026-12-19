@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import { F1, F2, FH, GY, STAIR, WALL_H, hx, hz, sx, sz } from "./core";
+import { F1, F2, FH, GY, LOUNGE, STAIR, TELESCOPE, WALL_H, hx, hz, sx, sz } from "./core";
 import type { Ctx } from "./context";
 import { balconyChair, curtains, loungeChair, pottedPlant, sofa } from "./furniture";
 import { TAU, ball, box, cyl, group, makeRng, materialCache, mesh, planeMesh, pointLight, rbox, textures } from "./lib";
+import { realTex } from "./realtex";
 
 /**
  * Finishing layer: photo frames, decorative lighting for the house, garden and
@@ -393,6 +394,7 @@ function buildGardenLighting(ctx: Ctx) {
     [-1.02, 6.2],
     [-3.1, 6.62],
   ] as [number, number][]) bollard(ctx, bx, bz);
+  const M = ctx.mats;
   // uplights under the garden trees
   for (const [tx, tz] of [
     [sx(2.7), sz(84.2)],
@@ -405,7 +407,12 @@ function buildGardenLighting(ctx: Ctx) {
   for (const pz of [2.4, 4.55, 7.3, 10.4]) washer(ctx, sx(0) + 0.252, 0.8, pz, "east", true, false);
   for (const px of [-7.2, -4.6, -2.0]) washer(ctx, px, 0.8, sz(90) - 0.127, "north", true, false);
   // halo round the jhula's stone pad and light lines along the drive kerbs
-  mesh(ctx.root, new THREE.TorusGeometry(1.5, 0.012, 6, 72), materialCache.ledWarm, sx(13), 0.03, sz(70.5), { rx: Math.PI / 2, cast: false, receive: false });
+  // halo round the garden jhula's stone pad, plus a brass uplight under each side plate
+  mesh(ctx.root, new THREE.TorusGeometry(2.4, 0.014, 6, 72), materialCache.ledWarm, -5.1, 0.03, 8.1, { rx: Math.PI / 2, cast: false, receive: false });
+  for (const s of [-1, 1]) {
+    cyl(ctx.root, 0.075, 0.09, 0.16, M.brassDark, -5.1 + s * 1.55, 0.1, 8.1, { seg: 14, cast: false });
+    cyl(ctx.root, 0.055, 0.055, 0.05, materialCache.ledWarm, -5.1 + s * 1.55, 0.2, 8.1, { seg: 14, cast: false, receive: false });
+  }
   led(ctx, 0.02, 9.3, sx(28) - 0.07, 0.102, 8.35);
   led(ctx, 0.02, 9.3, sx(34) + 0.07, 0.102, 8.35);
 }
@@ -450,7 +457,7 @@ function buildBedroomBalconies(ctx: Ctx) {
   const z1 = hz(12);
   const zc = (z0 + z1) / 2;
   const len = z1 - z0;
-  const turf = new THREE.MeshStandardMaterial({ map: textures.grass([2, 4]), roughness: 0.97, envMapIntensity: 0.2 });
+  const turf = new THREE.MeshStandardMaterial({ map: realTex.grass([2, 4]), normalMap: realTex.grassNormal([2, 4]), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.97, envMapIntensity: 0.2 });
   const petals = [0xb8324a, 0xf2b02c, 0xe7a5b1, 0xf3ecdf, 0x9483c9].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
   for (const s of [-1, 1] as const) {
     const wallOut = s * (hx(40) + 0.15);
@@ -512,61 +519,553 @@ function buildBedroomBalconies(ctx: Ctx) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Tiled rain canopies over the two first-floor bedroom balconies     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Each bedroom balcony (west off Bedroom 3, east off Bedroom 4) gets a sloped,
+ * tiled canopy on carved teak brackets. The canopy tucks under the second-floor
+ * slab at the bedroom wall and overhangs the glass rail, with a timber soffit,
+ * a concealed LED line, recessed warm downlights, a brass gutter/downpipe and a
+ * pair of real point lights so the balcony stays usable and inviting after rain.
+ */
+function buildBedroomBalconyRoofs(ctx: Ctx) {
+  const M = ctx.mats;
+  const z0 = hz(2);
+  const z1 = hz(12);
+  const zc = (z0 + z1) / 2;
+  const bayLen = z1 - z0;
+  const wallOut = hx(40) + 0.15; // outer face of the bedroom wall / inner edge of balcony
+  const edge = hx(45); // outer glass rail line
+  const depth = edge - wallOut;
+  const roofLen = bayLen + 0.56;
+
+  // Real photographic clay roof tiles (Poly Haven clay_roof_tiles, CC0).
+  const tileMat = new THREE.MeshStandardMaterial({ map: realTex.roofTiles([2, 3]), normalMap: realTex.roofTilesNormal([2, 3]), normalScale: new THREE.Vector2(0.9, 0.9), color: 0xf0e4d4, roughness: 0.82, envMapIntensity: 0.35 });
+  const soffitMat = new THREE.MeshStandardMaterial({ map: realTex.woodTeak([3, 1]), bumpMap: realTex.woodTeak([3, 1]), bumpScale: 0.012, roughness: 0.66, envMapIntensity: 0.35 });
+
+  for (const s of [-1, 1] as const) {
+    const g = new THREE.Group();
+    g.name = "bedroom balcony rain canopy";
+    ctx.root.add(g);
+    g.position.set(s * wallOut, 6.34, zc);
+    g.rotation.y = s > 0 ? 0 : Math.PI; // local +X always points outward, away from the bedroom wall
+    const slope = new THREE.Group();
+    slope.rotation.z = -0.078; // falls away from the house so rain runs into the gutter
+    g.add(slope);
+
+    const inner = -0.12;
+    const outer = depth + 0.34;
+    const width = outer - inner;
+    const cx = (inner + outer) / 2;
+
+    // tiled slab + stone fascia + timber soffit
+    rbox(slope, width, 0.13, roofLen, tileMat, cx, 0, 0, 0.04, { cast: true });
+    box(slope, width - 0.08, 0.035, roofLen - 0.08, soffitMat, cx, -0.083, 0, { cast: false });
+    box(slope, 0.075, 0.17, roofLen + 0.02, M.stoneDark, outer, -0.005, 0, { cast: false });
+    // half-round brass gutter along the low edge
+    cyl(slope, 0.055, 0.055, roofLen, M.brassDark, outer + 0.055, -0.06, 0, { rx: Math.PI / 2, seg: 14, cast: false });
+
+    // exposed teak rafters under the soffit
+    for (const rz of [-roofLen * 0.36, 0, roofLen * 0.36]) {
+      box(slope, width - 0.16, 0.075, 0.075, M.teak, cx, -0.12, rz, { cast: true });
+    }
+    // carved teak brackets tying the canopy back into the wall
+    for (const rz of [-bayLen / 2 + 0.36, bayLen / 2 - 0.36]) {
+      box(slope, 0.82, 0.085, 0.1, M.teak, 0.3, -0.15, rz, { rz: 0.16, cast: true });
+    }
+
+    // concealed warm LED lines: one under the wall plate, one inside the fascia
+    box(slope, 0.016, 0.01, roofLen - 0.22, materialCache.ledWarm, inner + 0.14, -0.105, 0, { cast: false, receive: false });
+    box(slope, 0.012, 0.01, roofLen - 0.16, materialCache.ledWarm, outer - 0.035, -0.094, 0, { cast: false, receive: false });
+
+    // recessed downlights across the soffit
+    const lightX = inner + width * 0.58;
+    for (const lz of [-bayLen * 0.31, 0, bayLen * 0.31]) {
+      cyl(slope, 0.065, 0.065, 0.022, M.trim, lightX, -0.108, lz, { seg: 16, cast: false });
+      cyl(slope, 0.05, 0.05, 0.012, materialCache.ledWarm, lightX, -0.124, lz, { seg: 16, cast: false, receive: false });
+    }
+    // Two real warm pools per balcony (kept low for performance), placed below the soffit.
+    for (const lz of [-bayLen * 0.27, bayLen * 0.27]) {
+      pointLight(ctx.root, 0xffd2a0, 2.3, 4.2, s * (wallOut + lightX), 6.02, zc + s * lz, 2);
+    }
+
+    // rain chain: a slim brass downpipe from the gutter to the side-path drain
+    const pipeX = s * (hx(40) + 0.23);
+    const pipeZ = z0 + 0.12;
+    cyl(ctx.root, 0.032, 0.036, 6.05, M.brassDark, pipeX, 3.16, pipeZ, { seg: 12, cast: false });
+    for (const by of [F1 + 0.42, F1 + 1.7, 5.92]) {
+      box(ctx.root, 0.1, 0.035, 0.06, M.brassDark, s * (hx(40) + 0.2), by, pipeZ, { cast: false });
+    }
+    ctx.world.box(pipeX - 0.045, pipeX + 0.045, pipeZ - 0.045, pipeZ + 0.045, 0, 6.25, "balcony rain pipe");
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Terrace sky lounge                                                 */
 /* ------------------------------------------------------------------ */
+
+function listeningScreen() {
+  const c = document.createElement("canvas");
+  c.width = 640;
+  c.height = 400;
+  const g = c.getContext("2d")!;
+  const bg = g.createLinearGradient(0, 0, c.width, c.height);
+  bg.addColorStop(0, "#1b1530");
+  bg.addColorStop(0.55, "#2c1f3f");
+  bg.addColorStop(1, "#0f2a2e");
+  g.fillStyle = bg;
+  g.fillRect(0, 0, c.width, c.height);
+  g.beginPath();
+  g.arc(470, 200, 120, 0, TAU);
+  g.fillStyle = "#0b0b0d";
+  g.fill();
+  for (let r = 40; r < 118; r += 9) {
+    g.beginPath();
+    g.arc(470, 200, r, 0, TAU);
+    g.strokeStyle = "rgba(255,255,255,0.05)";
+    g.lineWidth = 2;
+    g.stroke();
+  }
+  g.beginPath();
+  g.arc(470, 200, 34, 0, TAU);
+  g.fillStyle = "#e0b872";
+  g.fill();
+  g.fillStyle = "#f6ecda";
+  g.font = "600 46px Georgia, serif";
+  g.fillText("Listening", 48, 120);
+  g.fillStyle = "#d8bd93";
+  g.font = "500 26px Arial, sans-serif";
+  g.fillText("Terrace · Sky lounge", 48, 165);
+  g.fillStyle = "rgba(246,236,218,0.8)";
+  g.font = "500 22px Arial, sans-serif";
+  g.fillText("Press T to play", 48, 300);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** High-resolution terrace telescope on a tripod; the engine aims its tube in 360°. */
+function buildTerraceTelescope(ctx: Ctx) {
+  const M = ctx.mats;
+  // Turned to face north, over the solar array, where the planets are.
+  const g = group(ctx.root, TELESCOPE.x, F2, TELESCOPE.z, Math.PI, "terrace telescope");
+  const strut = (a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material) => {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat);
+    m.position.copy(a).addScaledVector(dir, 0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+  cyl(g, 0.58, 0.64, 0.045, M.stoneDark, 0, 0.023, 0, { seg: 28, cast: false });
+  cyl(g, 0.095, 0.11, 0.2, M.steel, 0, 1.06, 0, { seg: 18, cast: true });
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + (i * TAU) / 3;
+    const foot = new THREE.Vector3(Math.sin(a) * 0.54, 0.045, Math.cos(a) * 0.54);
+    strut(new THREE.Vector3(0, 1.02, 0), foot, 0.034, M.charcoal);
+    cyl(g, 0.055, 0.065, 0.045, M.rubber, foot.x, 0.03, foot.z, { seg: 12, cast: false });
+  }
+  cyl(g, 0.16, 0.18, 0.12, M.brassDark, 0, 1.21, 0, { seg: 20, cast: true });
+  box(g, 0.24, 0.2, 0.24, M.walnutDark, 0, 1.34, 0, { rx: -0.5, cast: true });
+  ball(g, 0.045, M.brass, 0.17, 1.24, 0, { seg: 12, cast: false });
+  ball(g, 0.04, M.brass, -0.17, 1.3, 0.08, { seg: 12, cast: false });
+  // counterweight shaft and weight, opposite the tube's balance point
+  cyl(g, 0.018, 0.018, 0.58, M.steel, 0, 1.08, -0.2, { rx: 0.52, seg: 10, cast: false });
+  cyl(g, 0.075, 0.075, 0.13, M.charcoal, 0, 0.86, -0.32, { rx: 0.52, seg: 18, cast: true });
+
+  const tube = group(g, 0, 1.42, 0, 0, "telescope-tube");
+  tube.rotation.x = -0.62;
+  const pearl = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, metalness: 0.18, roughness: 0.24, envMapIntensity: 1.1 });
+  const tubeGeo = new THREE.CylinderGeometry(0.105, 0.115, 1.18, 28);
+  tubeGeo.rotateX(Math.PI / 2);
+  const mainTube = new THREE.Mesh(tubeGeo, pearl);
+  mainTube.position.z = 0.08;
+  mainTube.castShadow = true;
+  tube.add(mainTube);
+  const frontGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.09, 28);
+  frontGeo.rotateX(Math.PI / 2);
+  const front = new THREE.Mesh(frontGeo, M.charcoal);
+  front.position.z = 0.66;
+  tube.add(front);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.095, 32), M.glassDark);
+  lens.position.z = 0.706;
+  tube.add(lens);
+  for (const tz of [-0.28, 0.3]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.017, 10, 36), M.brassDark);
+    ring.position.z = tz;
+    tube.add(ring);
+  }
+  const finderGeo = new THREE.CylinderGeometry(0.032, 0.036, 0.46, 16);
+  finderGeo.rotateX(Math.PI / 2);
+  const finder = new THREE.Mesh(finderGeo, M.charcoal);
+  finder.position.set(0, 0.145, 0.18);
+  tube.add(finder);
+  box(tube, 0.04, 0.05, 0.05, M.steel, 0, 0.125, 0.02, { cast: false });
+  box(tube, 0.04, 0.05, 0.05, M.steel, 0, 0.125, 0.34, { cast: false });
+  const focuserGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.16, 16);
+  focuserGeo.rotateX(Math.PI / 2);
+  const focuser = new THREE.Mesh(focuserGeo, M.steel);
+  focuser.position.z = -0.6;
+  tube.add(focuser);
+  const eyeGeo = new THREE.CylinderGeometry(0.027, 0.032, 0.13, 16);
+  eyeGeo.rotateX(Math.PI / 2);
+  const eye = new THREE.Mesh(eyeGeo, M.black);
+  eye.position.z = -0.78;
+  tube.add(eye);
+  const cupGeo = new THREE.CylinderGeometry(0.042, 0.03, 0.05, 16);
+  cupGeo.rotateX(Math.PI / 2);
+  const cup = new THREE.Mesh(cupGeo, M.rubber);
+  cup.position.z = -0.87;
+  tube.add(cup);
+  const eyepiece = new THREE.Object3D();
+  eyepiece.name = "telescope-eyepiece";
+  eyepiece.position.set(0, 0, -0.95);
+  tube.add(eyepiece);
+  ctx.world.box(TELESCOPE.x - 0.56, TELESCOPE.x + 0.56, TELESCOPE.z - 0.56, TELESCOPE.z + 0.56, F2, F2 + 1.58, "terrace telescope");
+  ctx.telescopes.push({ group: g, tube, eyepiece, x: TELESCOPE.x, z: TELESCOPE.z, floor: F2 });
+}
 
 function buildTerraceLounge(ctx: Ctx) {
   const M = ctx.mats;
   const y = F2 + 0.02;
-  const cx = 4.05;
+  const L = LOUNGE;
   const rugMat = new THREE.MeshStandardMaterial({ map: textures.rug("#8a7a63", "#e6d8be", "#4a4032", 1), roughness: 1 });
-  planeMesh(ctx.root, 3.3, 2.7, rugMat, cx, F2 + 0.036, -1.4, -Math.PI / 2);
-  // slim teak pergola over the seating
-  const px0 = 2.5;
-  const px1 = 5.62;
-  const pz0 = -3.05;
-  const pz1 = 0.25;
-  const H = 2.5;
-  for (const px of [px0, px1]) {
-    for (const pz of [pz0, pz1]) {
-      box(ctx.root, 0.1, H, 0.1, M.teak, px, y + H / 2, pz, { cast: true });
-      ctx.world.box(px - 0.07, px + 0.07, pz - 0.07, pz + 0.07, F2, F2 + H, "sky lounge post");
-    }
+  planeMesh(ctx.root, 3, 2.5, rugMat, L.rug.x, F2 + 0.036, L.rug.z, -Math.PI / 2);
+
+  const x0 = 2.9, x1 = 5.4, z0 = -2.6, z1 = 0.9, h = 2.5;
+  for (const x of [x0, x1]) for (const z of [z0, z1]) {
+    box(ctx.root, 0.1, h, 0.1, M.teak, x, y + h / 2, z);
+    ctx.world.box(x - 0.055, x + 0.055, z - 0.055, z + 0.055, F2, y + h, "sky lounge post");
   }
-  for (const pz of [pz0, pz1]) box(ctx.root, px1 - px0 + 0.4, 0.12, 0.1, M.teak, (px0 + px1) / 2, y + H + 0.02, pz, { cast: true });
-  for (let i = 0; i < 11; i++) box(ctx.root, 0.05, 0.07, pz1 - pz0 + 0.5, M.teak, px0 + (i / 10) * (px1 - px0), y + H + 0.115, (pz0 + pz1) / 2, { cast: true });
-  for (const px of [3.2, 4.06, 4.92]) pendantLantern(ctx, px, y + H - 0.04, pz1, 0.26);
-  // sofa and two armchairs, all turned to the front of the house
-  sofa(ctx, ctx.root, cx, y, -2.45, Math.PI, 2.2, 0.9, M.linenWhite, M.velvetOlive, 3);
-  loungeChair(ctx, ctx.root, 2.98, y, -1.05, Math.PI + 0.42, M.linenWhite, M.teak);
-  loungeChair(ctx, ctx.root, 5.12, y, -1.05, Math.PI - 0.42, M.linenWhite, M.teak);
-  // stone coffee table with a brass fire bowl
-  const tz = -1.2;
-  rbox(ctx.root, 1.0, 0.06, 0.56, M.stone, cx, y + 0.4, tz, 0.02);
-  box(ctx.root, 0.84, 0.34, 0.42, M.teak, cx, y + 0.2, tz, {});
-  ctx.world.box(cx - 0.5, cx + 0.5, tz - 0.28, tz + 0.28, F2, F2 + 0.46, "sky lounge table");
-  cyl(ctx.root, 0.19, 0.13, 0.09, M.brassDark, cx, y + 0.475, tz, { seg: 22 });
+  for (const z of [z0, z1]) box(ctx.root, x1 - x0 + 0.4, 0.12, 0.1, M.teak, (x0 + x1) / 2, y + h + 0.02, z);
+  for (let i = 0; i < 11; i++) box(ctx.root, 0.05, 0.07, z1 - z0 + 0.5, M.teak, x0 + i * 0.25, y + h + 0.115, (z0 + z1) / 2);
+  box(ctx.root, x1 - x0 + 0.12, 0.1, 0.09, M.teak, (x0 + x1) / 2, y + h + 0.03, -1);
+  for (const x of [3.4, 4.2, 5]) pendantLantern(ctx, x, y + h - 0.02, -1, 0.26);
+  pointLight(ctx.root, 0xffdaae, 4.1, 4.8, 4.2, y + 1.98, -1);
+  festoon(ctx, new THREE.Vector3(5.9, F2 + 1.1, -4.25), new THREE.Vector3(5.9, F2 + 1.1, 1.15), 0.19, 11);
+  pottedPlant(ctx, ctx.root, 2.63, y, 0.5, 0.92, M.terracotta, 2);
+  ctx.world.box(2.46, 2.8, 0.33, 0.67, F2, F2 + 0.65, "lounge planter");
+
+  // Both seating builders register their own accurately rotated colliders.
+  sofa(ctx, ctx.root, L.sofa.x, y, L.sofa.z, L.sofa.ry, 2.3, 0.9, M.linenWhite, M.velvetOlive, 3);
+  loungeChair(ctx, ctx.root, 5, y, L.table.z, Math.PI / 2, M.linenWhite, M.teak);
+  rbox(ctx.root, 0.8, 0.06, 0.56, M.stone, L.table.x, y + 0.4, L.table.z, 0.02);
+  box(ctx.root, 0.66, 0.34, 0.42, M.teak, L.table.x, y + 0.2, L.table.z);
+  ctx.world.box(L.table.x - 0.4, L.table.x + 0.4, L.table.z - 0.28, L.table.z + 0.28, F2, F2 + 0.46, "sky lounge table");
+  cyl(ctx.root, 0.15, 0.11, 0.08, M.brassDark, L.fire.x, y + 0.47, L.fire.z, { seg: 24 });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa743, toneMapped: false });
-  const flames = group(ctx.root, cx, y + 0.52, tz);
+  const flames = group(ctx.root, L.fire.x, y + 0.51, L.fire.z, 0, "brass fire bowl");
   for (let i = 0; i < 5; i++) {
     const a = i * 1.3;
-    mesh(flames, new THREE.ConeGeometry(0.035 + (i % 2) * 0.012, 0.13 + (i % 3) * 0.03, 8), flameMat, Math.cos(a) * 0.06, 0.06, Math.sin(a) * 0.06, {
-      cast: false,
-      receive: false,
-    });
+    mesh(flames, new THREE.ConeGeometry(0.03 + (i % 2) * 0.01, 0.11 + (i % 3) * 0.03, 8), flameMat,
+      Math.cos(a) * 0.05, 0.055, Math.sin(a) * 0.05, { cast: false, receive: false, rz: Math.sin(a) * 0.19 });
   }
-  ctx.anim.push({
-    update(t) {
-      flames.scale.y = 1 + Math.sin(t * 9) * 0.12 + Math.sin(t * 5.3) * 0.08;
-    },
+  ctx.anim.push({ update(t) { flames.scale.y = 1 + Math.sin(t * 9) * 0.12 + Math.sin(t * 5.3) * 0.08; } });
+
+  const tab = group(ctx.root, L.tablet.x, L.tablet.y, L.tablet.z, 0, "listening tablet");
+  tab.rotation.x = -0.9;
+  rbox(tab, 0.36, 0.24, 0.014, M.charcoal, 0, 0.12, 0, 0.012);
+  planeMesh(tab, 0.33, 0.21, new THREE.MeshBasicMaterial({ map: listeningScreen(), toneMapped: false }), 0, 0.12, 0.0075);
+  box(ctx.root, 0.2, 0.012, 0.13, M.charcoal, L.tablet.x, y + 0.435, L.tablet.z - 0.065, { cast: false });
+  box(ctx.root, 0.14, 0.082, 0.008, M.charcoal, L.tablet.x, y + 0.477, L.tablet.z - 0.11, { rx: 0.37 });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Bedroom 3 — "I love you R" keepsakes                               */
+/* ------------------------------------------------------------------ */
+
+const LOVE_TEXT = "I love you R";
+const LOVE_FACE = '"Cormorant Garamond", Georgia, "Times New Roman", serif';
+
+function heartPath(g: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
+  g.beginPath();
+  g.moveTo(cx, cy + s * 0.9);
+  g.bezierCurveTo(cx - s * 1.25, cy + s * 0.1, cx - s * 0.75, cy - s * 0.95, cx, cy - s * 0.3);
+  g.bezierCurveTo(cx + s * 0.75, cy - s * 0.95, cx + s * 1.25, cy + s * 0.1, cx, cy + s * 0.9);
+  g.closePath();
+}
+
+/** The 💕 pair: one heart with a smaller one tucked up to its right. */
+function twoHearts(g: CanvasRenderingContext2D, cx: number, cy: number, s: number, paint: () => void) {
+  heartPath(g, cx, cy, s);
+  paint();
+  g.save();
+  g.translate(cx + s * 1.3, cy - s * 0.85);
+  g.rotate(0.3);
+  heartPath(g, 0, 0, s * 0.62);
+  paint();
+  g.restore();
+}
+
+/** One centred line: the words followed by the two hearts. Shrinks to fit `maxW`. */
+function loveLine(
+  g: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  baseline: number,
+  px: number,
+  maxW: number,
+  paintText: (text: string, x: number, y: number) => void,
+  paintHeart: () => void,
+) {
+  let size = px;
+  let tw = 0;
+  let total = 0;
+  for (let i = 0; i < 24; i++) {
+    g.font = `italic 400 ${size}px ${LOVE_FACE}`;
+    tw = g.measureText(text).width;
+    total = tw + size * 0.24 + size * 0.2 * 2.9;
+    if (total <= maxW) break;
+    size *= 0.95;
+  }
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  const x0 = cx - total / 2;
+  paintText(text, x0, baseline);
+  twoHearts(g, x0 + tw + size * 0.24 + size * 0.2, baseline - size * 0.27, size * 0.2, paintHeart);
+}
+
+/** Canvas texture that repaints once the script face has loaded. */
+function loveTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d")!;
+  const paint = () => {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.shadowBlur = 0;
+    g.shadowColor = "transparent";
+    g.setLineDash([]);
+    draw(g, w, h);
+  };
+  paint();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  document.fonts
+    ?.load(`italic 400 64px "Cormorant Garamond"`)
+    .then(() => {
+      paint();
+      tex.needsUpdate = true;
+    })
+    .catch(() => undefined);
+  return tex;
+}
+
+function buildLoveNotes(ctx: Ctx) {
+  const M = ctx.mats;
+  const B = F1;
+  const bx = hx(7.5); // bed centre line
+  const eastFace = hx(15) - 0.09; // bedroom face of the wall shared with Bath 3 (faces west)
+
+  /* 1 · neon script on the dark fluted panel above the headboard */
+  const neonTex = loveTexture(1280, 400, (g, w, h) => {
+    loveLine(
+      g,
+      LOVE_TEXT,
+      w / 2,
+      h * 0.66,
+      196,
+      w * 0.9,
+      (text, x, y) => {
+        g.shadowColor = "#ff2f86";
+        g.shadowBlur = 44;
+        g.fillStyle = "#ff5fa2";
+        g.fillText(text, x, y);
+        g.fillText(text, x, y);
+        g.shadowColor = "#ff9cc8";
+        g.shadowBlur = 9;
+        g.fillStyle = "#fff2f8";
+        g.fillText(text, x, y);
+      },
+      () => {
+        g.lineJoin = "round";
+        g.shadowColor = "#ff2f86";
+        g.shadowBlur = 40;
+        g.strokeStyle = "#ff5fa2";
+        g.lineWidth = 11;
+        g.stroke();
+        g.stroke();
+        g.shadowColor = "#ff9cc8";
+        g.shadowBlur = 8;
+        g.strokeStyle = "#fff2f8";
+        g.lineWidth = 4;
+        g.stroke();
+      },
+    );
   });
-  // planters behind, candle lanterns in front
-  for (const px of [2.72, 5.4]) {
-    pottedPlant(ctx, ctx.root, px, y, -2.8, 1.05, M.stoneDark, 0);
-    ctx.world.box(px - 0.2, px + 0.2, -3.0, -2.6, F2, F2 + 0.7, "sky lounge planter");
+  const neonMat = new THREE.MeshBasicMaterial({ map: neonTex, transparent: true, toneMapped: false, depthWrite: false });
+  for (const dx of [-0.92, 0.92]) for (const dy of [-0.22, 0.22]) {
+    cyl(ctx.root, 0.008, 0.008, 0.04, M.brass, bx + dx, B + 1.94 + dy, -11.656, { rx: Math.PI / 2, seg: 8, cast: false });
   }
-  lantern(ctx, 2.8, y, -0.05, 1.2);
-  lantern(ctx, 5.32, y, -0.05, 1.2);
+  planeMesh(ctx.root, 2.0, 0.625, neonMat, bx, B + 1.94, -11.634).renderOrder = 3;
+  pointLight(ctx.root, 0xff6aa8, 1.5, 3.4, bx, B + 1.9, -11.25, 2);
+
+  /* 2 · carved and gilded into the wall, between the bath door and the family photos */
+  const carvedTex = loveTexture(600, 800, (g, w, h) => {
+    g.fillStyle = "#e7dfd0";
+    g.fillRect(0, 0, w, h);
+    const rnd = makeRng(207);
+    for (let i = 0; i < 9; i++) {
+      g.strokeStyle = `rgba(150,132,104,${0.05 + rnd() * 0.07})`;
+      g.lineWidth = 1 + rnd() * 2.5;
+      g.beginPath();
+      const y0 = rnd() * h;
+      g.moveTo(-10, y0);
+      g.bezierCurveTo(w * 0.3, y0 + (rnd() - 0.5) * 220, w * 0.7, y0 + (rnd() - 0.5) * 220, w + 10, y0 + (rnd() - 0.5) * 160);
+      g.stroke();
+    }
+    // every mark is cut three times: shadowed upper edge, lit lower edge, gold leaf in the groove
+    const cut = (paint: (fill: string) => void) => {
+      g.save();
+      g.translate(-2.5, -2.5);
+      paint("#6b5539");
+      g.translate(5, 5);
+      paint("#fffaf0");
+      g.restore();
+      paint("#b08a4a");
+    };
+    cut((col) => {
+      g.strokeStyle = col;
+      g.lineWidth = 4;
+      g.strokeRect(34, 34, w - 68, h - 68);
+      g.lineWidth = 2;
+      for (const y of [208, 648]) {
+        g.beginPath();
+        g.moveTo(w / 2 - 120, y);
+        g.lineTo(w / 2 + 120, y);
+        g.stroke();
+      }
+    });
+    cut((col) => {
+      g.fillStyle = col;
+      g.textBaseline = "alphabetic";
+      g.textAlign = "center";
+      g.font = `italic 400 124px ${LOVE_FACE}`;
+      g.fillText("I love you", w / 2, 372);
+    });
+    cut((col) => {
+      loveLine(
+        g,
+        "R",
+        w / 2,
+        590,
+        250,
+        w * 0.8,
+        (text, x, y) => {
+          g.fillStyle = col;
+          g.fillText(text, x, y);
+        },
+        () => {
+          g.fillStyle = col;
+          g.fill();
+        },
+      );
+    });
+  });
+  const carve = group(ctx.root, eastFace, B + 1.5, -9.98, yawOf("west"));
+  for (const s of [-1, 1]) {
+    box(carve, 0.74, 0.04, 0.03, M.plasterBright, 0, s * 0.45, 0.015, { cast: false });
+    box(carve, 0.04, 0.94, 0.03, M.plasterBright, s * 0.35, 0, 0.015, { cast: false });
+  }
+  box(carve, 0.66, 0.86, 0.008, M.stone, 0, 0, 0.004, { cast: false });
+  planeMesh(carve, 0.645, 0.86, new THREE.MeshStandardMaterial({ map: carvedTex, roughness: 0.7, envMapIntensity: 0.3 }), 0, 0, 0.0092);
+
+  /* 3 · framed print with its own picture light, at the south end of the same wall */
+  const printTex = loveTexture(512, 640, (g, w, h) => {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#fdf1f2");
+    bg.addColorStop(1, "#f5dde2");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    for (const [bx0, by0, r, a] of [
+      [120, 150, 190, 0.2],
+      [400, 470, 220, 0.18],
+      [260, 320, 260, 0.1],
+    ]) {
+      const wash = g.createRadialGradient(bx0, by0, 4, bx0, by0, r);
+      wash.addColorStop(0, `rgba(232,128,160,${a})`);
+      wash.addColorStop(1, "rgba(232,128,160,0)");
+      g.fillStyle = wash;
+      g.fillRect(0, 0, w, h);
+    }
+    g.fillStyle = "#a8324f";
+    g.textAlign = "center";
+    g.textBaseline = "alphabetic";
+    g.font = `italic 400 132px ${LOVE_FACE}`;
+    g.fillText("I love", w / 2, 220);
+    g.fillText("you", w / 2, 350);
+    loveLine(
+      g,
+      "R",
+      w / 2,
+      540,
+      210,
+      w * 0.8,
+      (text, x, y) => {
+        g.fillStyle = "#a8324f";
+        g.fillText(text, x, y);
+      },
+      () => {
+        g.fillStyle = "#d9486e";
+        g.fill();
+      },
+    );
+  });
+  const printMat = new THREE.MeshStandardMaterial({ map: printTex, roughness: 0.6, envMapIntensity: 0.3 });
+  const fr = group(ctx.root, eastFace, B + 1.5, -7.56, yawOf("west"));
+  box(fr, 0.5, 0.62, 0.035, M.brass, 0, 0, 0.0175, { cast: false });
+  box(fr, 0.45, 0.57, 0.008, M.linenWhite, 0, 0, 0.037, { cast: false });
+  planeMesh(fr, 0.4, 0.5, printMat, 0, 0, 0.0425);
+  box(fr, 0.3, 0.022, 0.022, M.brass, 0, 0.4, 0.11, { cast: false });
+  box(fr, 0.28, 0.008, 0.014, materialCache.ledWarm, 0, 0.386, 0.11, { cast: false, receive: false });
+  for (const s of [-1, 1]) box(fr, 0.012, 0.012, 0.11, M.brass, s * 0.1, 0.4, 0.055, { cast: false });
+
+  /* 4 · a small easel frame on each nightstand, turned towards the pillows */
+  for (const s of [-1, 1]) {
+    const f = group(ctx.root, bx + s * 1.33, B + 0.67, -11.24, -s * 0.45);
+    const lean = group(f);
+    lean.rotation.x = -0.2;
+    box(lean, 0.15, 0.19, 0.014, M.brass, 0, 0.095, 0, { cast: true });
+    planeMesh(lean, 0.118, 0.148, printMat, 0, 0.095, 0.0078);
+    box(f, 0.02, 0.15, 0.012, M.brassDark, 0, 0.07, -0.055, { rx: 0.35, cast: false });
+  }
+
+  /* 5 · embroidered lumbar cushion on the bench at the foot of the bed */
+  const cushionTex = loveTexture(512, 256, (g, w, h) => {
+    g.fillStyle = "#e8c9cb";
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#b5475f";
+    g.lineWidth = 3;
+    g.setLineDash([12, 9]);
+    g.strokeRect(16, 16, w - 32, h - 32);
+    g.setLineDash([]);
+    loveLine(
+      g,
+      LOVE_TEXT,
+      w / 2,
+      h * 0.63,
+      96,
+      w * 0.84,
+      (text, x, y) => {
+        g.fillStyle = "#a8324f";
+        g.fillText(text, x, y);
+      },
+      () => {
+        g.fillStyle = "#c93c62";
+        g.fill();
+      },
+    );
+  });
+  const blush = new THREE.MeshStandardMaterial({ color: 0xe8c9cb, roughness: 0.95, envMapIntensity: 0.3 });
+  const cg = group(ctx.root, bx + 0.02, B + 0.565, -9.38, 0.06);
+  rbox(cg, 0.54, 0.13, 0.3, blush, 0, 0.066, 0, 0.055);
+  planeMesh(cg, 0.38, 0.19, new THREE.MeshStandardMaterial({ map: cushionTex, roughness: 0.95, envMapIntensity: 0.3 }), 0, 0.1335, 0, -Math.PI / 2);
 }
 
 export function buildLuxury(ctx: Ctx) {
@@ -579,7 +1078,10 @@ export function buildLuxury(ctx: Ctx) {
   buildGarageLighting(ctx);
   buildLivingMirror(ctx);
   buildBedroomBalconies(ctx);
+  buildBedroomBalconyRoofs(ctx);
+  buildLoveNotes(ctx);
   buildTerraceLounge(ctx);
+  buildTerraceTelescope(ctx);
 }
 
 /* ------------------------------------------------------------------ */
@@ -685,7 +1187,7 @@ export function gatePlaqueMaterial() {
   g.stroke();
   g.font = '500 30px Manrope, Arial, sans-serif';
   g.fillStyle = "rgba(240,222,186,0.9)";
-  g.fillText("AURELIA", c.width / 2, 368);
+  g.fillText("DIKU", c.width / 2, 368);
   g.font = '500 24px Manrope, Arial, sans-serif';
   g.fillText("PLOT 12", c.width / 2, 412);
   const tex = new THREE.CanvasTexture(c);
@@ -761,7 +1263,7 @@ function tvMaterial(kind: number) {
   }
   g.fillStyle = "rgba(255,255,255,0.82)";
   g.font = "600 17px Manrope, Arial, sans-serif";
-  g.fillText("AURELIA TV", 20, 32);
+  g.fillText("DIKU TV", 20, 32);
   g.font = "500 13px Manrope, Arial, sans-serif";
   g.fillStyle = "rgba(255,255,255,0.6)";
   g.fillText(["Nature · 4K", "Cinema", "Live · Cricket", "Evening News"][kind % 4], 20, 54);

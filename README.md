@@ -62,6 +62,7 @@ The LOVE intro page is embedded as the root home—not a separate selection page
 ```sh
 npm ci
 npm run dev
+npm test
 npm run build
 ```
 
@@ -69,4 +70,8 @@ npm run build
 
 Import the `bnitant/PulseStream` repository in Vercel and use the Vite defaults (build command `npm run build`, output directory `dist`). No secrets or environment variables are required. Static assets in `public/`—including the supplied MPEG audio and LOVE intro page—are copied into `dist/` as part of the build. The existing `vercel.json` configures the Vite build and SPA fallback.
 
-House-scene source was integrated from `bnitant/3Dhouse`.
+### 3D house source and included features
+
+The house experience, plans, and tour engine are synchronized with `bnitant/3Dhouse` upstream commit `4262d12` (real material texture maps, dynamic day/night, weather and snow interactions, telescope viewing, upgraded vehicles/landscaping, and the 26-track in-world tablet player). The app/entry point is intentionally kept as PulseStream’s so the house stays behind the third home-screen portal. House-only assets are under `src/assets`, core simulation modules are under `src/tour`, and UI components are under `src/house3d`. Third-party asset credits and licenses are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
+
+The house bundles are lazy-loaded so the birthday home and call lobby do not download the 3D scene until the house is opened.

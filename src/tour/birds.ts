@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { F2, hx, hz, sx, sz } from "./core";
+import { F1, F2, hx, hz, sx, sz } from "./core";
 import type { Ctx } from "./context";
 import { TAU, ball, box, cyl, group, makeRng } from "./lib";
 
 interface Perch {
   pos: THREE.Vector3;
-  kind: "lawn" | "water" | "beam" | "wall";
+  kind: "lawn" | "water" | "beam" | "wall" | "rail";
   yaw: number;
 }
 
@@ -77,8 +77,10 @@ function buildBirdMesh(spec: BirdSpec) {
 /**
  * Adds a small flock of live animated 3D birds that fly in arcs over the plot,
  * perch on the garden jhula pergola, frangipani tree, water basin rim, stone
- * bench, boundary walls and lawn, hop/peck/drink, sing when nearby during day
- * and golden hour, and roost quietly at night.
+ * bench, boundary walls, lawn and — under the new canopies — the handrails of
+ * both roofed bedroom balconies and the recessed front balcony. They hop, peck,
+ * drink, call rarely (the audio engine limits calls to 1–2 per minute) and roost
+ * quietly at night.
  */
 export function buildGardenBirds(ctx: Ctx) {
   const perches: Perch[] = [
@@ -106,6 +108,21 @@ export function buildGardenBirds(ctx: Ctx) {
     { pos: new THREE.Vector3(sx(20.6) + 0.15, 3.85, sz(79.6) + 0.1), kind: "beam", yaw: 0.5 },
     { pos: new THREE.Vector3(sx(2.7) + 0.25, 3.9, sz(84.2) - 0.1), kind: "beam", yaw: 1.3 },
   ];
+
+  // Balcony handrails: the two roofed bedroom balconies (west + east) and the recessed
+  // front balcony. These are appended after the garden perches so every balcony is a
+  // real landing spot — birds fly in, perch, preen and hop on along the rails.
+  const balconyPerchStart = perches.length;
+  const railX = hx(45) - 0.06;
+  for (const s of [-1, 1] as const) {
+    for (const zz of [hz(2) + 0.65, (hz(2) + hz(12)) / 2, hz(12) - 0.65]) {
+      perches.push({ pos: new THREE.Vector3(s * railX, F1 + 1.09, zz), kind: "rail", yaw: s > 0 ? Math.PI / 2 : -Math.PI / 2 });
+    }
+  }
+  for (const px of [hx(18) + 0.75, hx(18) + 2.0]) {
+    perches.push({ pos: new THREE.Vector3(px, F1 + 1.115, hz(44) + 0.06), kind: "rail", yaw: 0 });
+  }
+  const balconyPerchCount = perches.length - balconyPerchStart;
 
   const rnd = makeRng(314);
   const birdCount = 8;
@@ -207,7 +224,10 @@ export function buildGardenBirds(ctx: Ctx) {
           stateTimer -= dt;
           if (stateTimer <= 0 || scared) {
             // Pick another distinct perch, preferring garden perches when startled
-            let next = Math.floor(rnd() * perches.length);
+            let next =
+              rnd() < 0.4
+                ? balconyPerchStart + Math.floor(rnd() * balconyPerchCount)
+                : Math.floor(rnd() * perches.length);
             if (next === perchIdx) next = (next + 1) % perches.length;
             if (scared && (perches[next].kind === "lawn" || perches[next].kind === "water")) next = i % 3;
             launchTo(next);

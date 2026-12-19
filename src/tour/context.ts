@@ -9,6 +9,8 @@ export interface SoundHooks {
   swingCreak(volume: number): void;
   birdChirp(volume: number, pitch?: number): void;
   bump(strength: number): void;
+  /** Snow play: a thrown ball's whoosh, its soft burst, and packing a snowman. */
+  snow?(kind: "throw" | "hit" | "pack", volume: number): void;
 }
 
 export interface Animated {
@@ -16,10 +18,34 @@ export interface Animated {
   update(t: number, dt: number, px: number, py: number, pz: number): void;
 }
 
+export interface SwingRide {
+  id: "garden" | "terrace";
+  root: THREE.Group;
+  seat: THREE.Group;
+  floor: number;
+  centerX: number;
+  centerZ: number;
+  /** Approach on the open side of the seat, not through its backrest. */
+  approachX: number;
+  approachZ: number;
+  occupied: boolean;
+}
+
+export interface TelescopeRig {
+  group: THREE.Group;
+  tube: THREE.Group;
+  eyepiece: THREE.Object3D;
+  x: number;
+  z: number;
+  floor: number;
+}
+
 export interface Ctx {
   world: CollisionWorld;
   mats: Mats;
   anim: Animated[];
+  swings: SwingRide[];
+  telescopes: TelescopeRig[];
   /** Root of the whole world, for lights and global extras. */
   root: THREE.Group;
   screenMaterial?: THREE.MeshBasicMaterial;

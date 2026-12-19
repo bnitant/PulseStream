@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { realTex } from "./realtex";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -40,6 +41,42 @@ export function canvasTexture(
 /* ------------------------------------------------------------------ */
 /*  Procedural surface textures                                        */
 /* ------------------------------------------------------------------ */
+
+function nocturnalBackdrop() {
+  const seed = makeRng(404);
+  const noise = Float32Array.from({ length: 64 * 64 }, () => seed());
+  const smooth = (n: number) => n * n * (3 - 2 * n);
+  const field = (x: number, y: number) => {
+    const i = Math.floor(x), j = Math.floor(y);
+    const u = smooth(x - i), v = smooth(y - j);
+    const at = (a: number, b: number) => noise[(a & 63) + (b & 63) * 64];
+    return lerp(lerp(at(i, j), at(i + 1, j), u), lerp(at(i, j + 1), at(i + 1, j + 1), u), v);
+  };
+  return canvasTexture(1536, 768, (g, w, h) => {
+    // Compose the diffuse galactic light before quantizing it to avoid rings in a dark sky.
+    const pixels = g.createImageData(w, h);
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const latitude = 0.205 + 0.12 * Math.sin(TAU * u - 0.7);
+      for (let y = 0; y < h; y++) {
+        const v = y / h, i = (x + y * w) * 4;
+        const horizon = Math.exp(-((v - 0.49) ** 2) / 0.0046);
+        const broad = field(u * 8, v * 8 + 4.3);
+        const wisps = broad * 0.51 + field(u * 32, v * 32) * 0.34 + field(u * 128, v * 128) * 0.15;
+        const d = v - latitude + (broad - 0.5) * 0.055;
+        const band = Math.exp(-d * d / 0.0018) * (1 - 0.72 * Math.exp(-((d - 0.002) ** 2) / 0.000065));
+        const galactic = band * Math.max(0, wisps - 0.26) * 65;
+        const ground = Math.min(1, Math.max(0, (0.63 - v) * 7));
+        const grain = seed() - 0.5;
+        pixels.data[i] = 4 + ground * (3 + 19 * horizon + galactic * 0.84) + grain;
+        pixels.data[i + 1] = 6 + ground * (5 + 22 * horizon + galactic * 0.88) + grain;
+        pixels.data[i + 2] = 11 + ground * (13 + 26 * horizon + galactic * 1.09) + grain;
+        pixels.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(pixels, 0, 0);
+  }, [1, 1]);
+}
 
 export const textures = {
   oak(repeat: [number, number] = [2, 2], base = "#a9845d") {
@@ -487,97 +524,131 @@ export const textures = {
    * bearing of the scene's key light so the sky and the shadows always agree.
    */
   skyFor(mode: "day" | "afternoon" | "night", dir: [number, number, number] = [-17.5, 25.5, 20.5]) {
+    if (mode === "night") return nocturnalBackdrop();
     return canvasTexture(
+      2048,
       1024,
-      512,
       (ctx, w, h) => {
         const stops: Record<string, [number, string][]> = {
-          day: [[0, "#1f5fa8"], [0.26, "#4d8ecb"], [0.44, "#a8cbe6"], [0.495, "#dceaf4"], [0.515, "#9aa08c"], [0.62, "#6d7360"], [1, "#3f463a"]],
-          afternoon: [[0, "#5b86b4"], [0.28, "#9dbcd4"], [0.44, "#e2cdb2"], [0.5, "#f0c795"], [0.53, "#c08d63"], [0.62, "#6f6a5c"], [1, "#37392f"]],
-          night: [[0, "#03050d"], [0.28, "#080e20"], [0.44, "#152039"], [0.5, "#26314c"], [0.54, "#141a26"], [0.66, "#0c1016"], [1, "#05070a"]],
+          day: [[0, "#174f9e"], [0.18, "#2f74c4"], [0.34, "#6da9dc"], [0.455, "#bcdcf2"], [0.495, "#e8f3f7"], [0.515, "#aeb69b"], [0.65, "#68755d"], [1, "#394234"]],
+          afternoon: [[0, "#41699d"], [0.2, "#7fa3c4"], [0.36, "#c8b9a5"], [0.465, "#f2c38d"], [0.5, "#ffc98a"], [0.522, "#b98a67"], [0.63, "#6f675a"], [1, "#33382e"]],
         };
         const g = ctx.createLinearGradient(0, 0, 0, h);
         for (const [o, c] of stops[mode]) g.addColorStop(o, c);
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, w, h);
 
-        const rnd = makeRng(mode === "night" ? 404 : mode === "day" ? 202 : 101);
-        if (mode === "night") {
-          // star field, denser towards the zenith, with a faint galactic band
-          for (let i = 0; i < 620; i++) {
-            const x = rnd() * w;
-            const y = Math.pow(rnd(), 1.35) * h * 0.49;
-            const r = rnd() * 1.15 + 0.25;
-            ctx.globalAlpha = 0.25 + rnd() * 0.75;
-            ctx.fillStyle = rnd() > 0.86 ? "#cfe0ff" : rnd() > 0.7 ? "#ffe6c4" : "#ffffff";
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, TAU);
-            ctx.fill();
-          }
-          ctx.globalAlpha = 1;
-          for (let i = 0; i < 150; i++) {
-            const x = rnd() * w;
-            const y = h * 0.1 + Math.sin(x / w * 6.1) * 40 + rnd() * 70;
-            const cg = ctx.createRadialGradient(x, y, 1, x, y, 46);
-            cg.addColorStop(0, "rgba(150,175,225,0.055)");
-            cg.addColorStop(1, "rgba(150,175,225,0)");
-            ctx.fillStyle = cg;
-            ctx.fillRect(x - 46, y - 46, 92, 92);
-          }
-        } else {
-          const cloud = mode === "day" ? "rgba(255,255,255," : "rgba(255,238,214,";
-          for (let i = 0; i < 30; i++) {
-            const x = rnd() * w;
-            const y = 26 + rnd() * (mode === "day" ? 170 : 150);
-            const rw = 60 + rnd() * 130;
-            const rh = 16 + rnd() * 26;
-            const cg = ctx.createRadialGradient(x, y, 2, x, y, rw);
-            cg.addColorStop(0, cloud + (mode === "day" ? 0.5 : 0.34) + ")");
-            cg.addColorStop(0.55, cloud + "0.12)");
-            cg.addColorStop(1, cloud + "0)");
-            ctx.fillStyle = cg;
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.scale(1, rh / rw);
-            ctx.beginPath();
-            ctx.arc(0, 0, rw, 0, TAU);
-            ctx.fill();
-            ctx.restore();
+        const rnd = makeRng(mode === "day" ? 202 : 101);
+        // High cirrus: long, thin, slowly curved streaks near the zenith.
+        for (let i = 0; i < 24; i++) {
+          const x = rnd() * w;
+          const y = h * (0.04 + rnd() * 0.2);
+          const len = 180 + rnd() * 420;
+          ctx.strokeStyle = mode === "day" ? `rgba(255,255,255,${0.05 + rnd() * 0.1})` : `rgba(255,238,214,${0.04 + rnd() * 0.08})`;
+          ctx.lineWidth = 1 + rnd() * 3;
+          ctx.beginPath();
+          ctx.moveTo(x - len / 2, y);
+          ctx.bezierCurveTo(x - len * 0.2, y - 18 + rnd() * 36, x + len * 0.25, y + 18 - rnd() * 36, x + len / 2, y);
+          ctx.stroke();
+        }
+        // Cumulus: shaded undersides first, then bright clustered tops.
+        const shadowCol = mode === "day" ? "117,140,170" : "150,105,90";
+        for (let cluster = 0; cluster < 46; cluster++) {
+          const cx = rnd() * w;
+          const cy = h * (0.08 + rnd() * 0.27);
+          const puffs = 8 + Math.floor(rnd() * 8);
+          for (let pass = 0; pass < 3; pass++) {
+            for (let i = 0; i < puffs; i++) {
+              const x = cx + (rnd() - 0.5) * 300;
+              const y = cy + (rnd() - 0.5) * 62 + (pass === 0 ? 18 : pass === 1 ? 2 : -12);
+              const rx = 42 + rnd() * 105;
+              const ry = rx * (0.3 + rnd() * 0.2);
+              const grad = ctx.createRadialGradient(x, y - ry * 0.25, 2, x, y, rx);
+              if (pass === 0) {
+                grad.addColorStop(0, `rgba(${shadowCol},${0.13 + rnd() * 0.08})`);
+                grad.addColorStop(1, `rgba(${shadowCol},0)`);
+              } else if (pass === 1) {
+                grad.addColorStop(0, mode === "day" ? "rgba(255,255,255,0.34)" : "rgba(255,240,218,0.3)");
+                grad.addColorStop(0.62, mode === "day" ? "rgba(248,251,255,0.13)" : "rgba(255,238,214,0.1)");
+                grad.addColorStop(1, "rgba(255,255,255,0)");
+              } else {
+                grad.addColorStop(0, "rgba(255,255,255,0.28)");
+                grad.addColorStop(1, "rgba(255,255,255,0)");
+              }
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+              ctx.fill();
+            }
           }
         }
 
-        // key light disc, positioned from its real world direction
+        // The sun matches the scene's key light. The night moon is a separate mesh.
         const [dx, dy, dz] = dir;
         const len = Math.hypot(dx, dy, dz) || 1;
         const u = Math.atan2(dz, dx) / TAU + 0.5;
         const v = Math.asin(Math.max(-1, Math.min(1, dy / len))) / Math.PI + 0.5;
         const sxp = u * w;
         const syp = (1 - v) * h;
-        const halo = mode === "night" ? 120 : mode === "day" ? 190 : 240;
-        const haloCol = mode === "night" ? "170,196,255" : mode === "day" ? "255,248,225" : "255,206,140";
-        const hg = ctx.createRadialGradient(sxp, syp, 2, sxp, syp, halo);
-        hg.addColorStop(0, `rgba(${haloCol},${mode === "night" ? 0.4 : 0.72})`);
-        hg.addColorStop(0.35, `rgba(${haloCol},${mode === "night" ? 0.1 : 0.2})`);
-        hg.addColorStop(1, `rgba(${haloCol},0)`);
-        ctx.fillStyle = hg;
-        ctx.fillRect(sxp - halo, syp - halo, halo * 2, halo * 2);
-        ctx.fillStyle = mode === "night" ? "#eef3ff" : mode === "day" ? "#fffdf4" : "#ffe9c0";
-        ctx.beginPath();
-        ctx.arc(sxp, syp, mode === "night" ? 13 : 15, 0, TAU);
-        ctx.fill();
-        if (mode === "night") {
-          ctx.fillStyle = "rgba(196,208,232,0.55)";
-          for (const [mx, my, mr] of [[-4, -3, 3.2], [4, 2, 2.4], [1, -6, 1.8]] as number[][]) {
+        const halo = mode === "day" ? 300 : 380;
+        const haloCol = mode === "day" ? "255,248,225" : "255,206,140";
+        const coreR = mode === "day" ? 34 : 30;
+        const drawSun = (sunX: number, sunY: number) => {
+          // Faint corona rays, strongest near the horizontal atmospheric glow.
+          ctx.save();
+          ctx.translate(sunX, sunY);
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * TAU + 0.18;
+            const len = halo * (0.85 + ((i * 37) % 5) * 0.09);
+            ctx.fillStyle = `rgba(${haloCol},${i % 2 ? 0.035 : 0.055})`;
             ctx.beginPath();
-            ctx.arc(sxp + mx, syp + my, mr, 0, TAU);
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a - 0.018) * len, Math.sin(a - 0.018) * len);
+            ctx.lineTo(Math.cos(a + 0.018) * len, Math.sin(a + 0.018) * len);
+            ctx.closePath();
             ctx.fill();
           }
-        }
+          ctx.restore();
+          for (const [radius, alpha] of [[halo, 0.72], [halo * 0.52, 0.34], [halo * 0.24, 0.5]] as [number, number][]) {
+            const hg = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, radius);
+            hg.addColorStop(0, `rgba(${haloCol},${alpha})`);
+            hg.addColorStop(0.45, `rgba(${haloCol},${alpha * 0.28})`);
+            hg.addColorStop(1, `rgba(${haloCol},0)`);
+            ctx.fillStyle = hg;
+            ctx.fillRect(sunX - radius, sunY - radius, radius * 2, radius * 2);
+          }
+          // Limb-darkened solar disc with fine granulation.
+          const disc = ctx.createRadialGradient(sunX - coreR * 0.35, sunY - coreR * 0.35, coreR * 0.1, sunX, sunY, coreR);
+          disc.addColorStop(0, "#ffffff");
+          disc.addColorStop(0.55, mode === "day" ? "#fffdf4" : "#fff3cf");
+          disc.addColorStop(0.86, mode === "day" ? "#ffeec2" : "#ffdf9e");
+          disc.addColorStop(1, mode === "day" ? "#f7cf8e" : "#f2b96f");
+          ctx.fillStyle = disc;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, coreR, 0, TAU);
+          ctx.fill();
+          const grain = makeRng(mode === "day" ? 777 : 888);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, coreR, 0, TAU);
+          ctx.clip();
+          for (let i = 0; i < 150; i++) {
+            const a = grain() * TAU;
+            const rr = Math.sqrt(grain()) * coreR;
+            ctx.fillStyle = `rgba(214,150,70,${0.03 + grain() * 0.06})`;
+            ctx.beginPath();
+            ctx.arc(sunX + Math.cos(a) * rr, sunY + Math.sin(a) * rr, 0.7 + grain() * 1.8, 0, TAU);
+            ctx.fill();
+          }
+          ctx.restore();
+        };
+        // Draw wrapped copies so the corona never clips at the equirect seam.
+        for (const wrappedX of [sxp - w, sxp, sxp + w]) drawSun(wrappedX, syp);
         // haze along the horizon
         const hz = ctx.createLinearGradient(0, h * 0.4, 0, h * 0.56);
-        const hazeCol = mode === "night" ? "40,54,84" : mode === "day" ? "226,238,247" : "244,206,160";
+        const hazeCol = mode === "day" ? "226,238,247" : "244,206,160";
         hz.addColorStop(0, `rgba(${hazeCol},0)`);
-        hz.addColorStop(0.62, `rgba(${hazeCol},${mode === "night" ? 0.5 : 0.62})`);
+        hz.addColorStop(0.62, `rgba(${hazeCol},0.62)`);
         hz.addColorStop(1, `rgba(${hazeCol},0)`);
         ctx.fillStyle = hz;
         ctx.fillRect(0, h * 0.4, w, h * 0.16);
@@ -605,26 +676,47 @@ export function createMaterials() {
   const phys = (o: THREE.MeshPhysicalMaterialParameters) =>
     new THREE.MeshPhysicalMaterial({ envMapIntensity: 0.8, ...o });
 
+  const fabricMap = realTex.fabric([2, 2]);
+  const fabricStd = (o: THREE.MeshStandardMaterialParameters) =>
+    std({ map: fabricMap, bumpMap: fabricMap, bumpScale: 0.014, ...o });
+
+  // Fine organic grain so foliage and bark never read as flat plastic.
+  const grainTex = canvasTexture(256, 256, (g, w, h) => {
+    const r = makeRng(31);
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) {
+      const v = 96 + Math.floor(r() * 80);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.beginPath();
+      g.arc(r() * w, r() * h, 1 + r() * 3.2, 0, TAU);
+      g.fill();
+    }
+  });
+  grainTex.colorSpace = THREE.NoColorSpace;
+
   const mats = {
-    plaster: std({ color: 0xf0ebe1, roughness: 0.93 }),
-    plasterBright: std({ color: 0xf7f3ec, roughness: 0.92 }),
-    ceiling: std({ color: 0xfaf8f4, roughness: 0.96 }),
-    exterior: std({ color: 0xece5d8, roughness: 0.86 }),
-    exteriorAccent: std({ color: 0xd9cfbf, roughness: 0.82 }),
-    basalt: std({ color: 0x4b4a46, roughness: 0.7 }),
-    concrete: std({ color: 0xa8a39a, roughness: 0.9 }),
-    stone: std({ color: 0xcfc7b9, roughness: 0.82 }),
-    stoneDark: std({ color: 0x6c675f, roughness: 0.78 }),
+    plaster: std({ map: realTex.plaster([3, 3]), color: 0xf5efe4, roughness: 0.94, normalMap: realTex.plasterNormal([3, 3]), normalScale: new THREE.Vector2(0.32, 0.32) }),
+    plasterBright: std({ map: realTex.plaster([3, 3]), color: 0xfbf7ee, roughness: 0.93, normalMap: realTex.plasterNormal([3, 3]), normalScale: new THREE.Vector2(0.22, 0.22) }),
+    ceiling: std({ map: realTex.plaster([4, 4]), color: 0xfcfaf5, roughness: 0.97, normalMap: realTex.plasterNormal([4, 4]), normalScale: new THREE.Vector2(0.15, 0.15) }),
+    exterior: std({ map: realTex.plaster([6, 6]), color: 0xece3d0, roughness: 0.88, normalMap: realTex.plasterNormal([6, 6]), normalScale: new THREE.Vector2(0.5, 0.5) }),
+    exteriorAccent: std({ map: realTex.plaster([6, 6]), color: 0xd9cbae, roughness: 0.86, normalMap: realTex.plasterNormal([6, 6]), normalScale: new THREE.Vector2(0.5, 0.5) }),
+    basalt: std({ color: 0x4b4a46, roughness: 0.7, bumpMap: realTex.concreteFloorNormal([3, 3]), bumpScale: 0.014 }),
+    concrete: std({ map: realTex.concreteFloor([3, 3]), color: 0xd8d2c7, roughness: 1, roughnessMap: realTex.concreteFloorRoughness([3, 3]), normalMap: realTex.concreteFloorNormal([3, 3]), normalScale: new THREE.Vector2(0.7, 0.7) }),
+    stone: std({ map: realTex.concreteFloor([4, 4]), color: 0xd6cdbd, roughness: 0.9, roughnessMap: realTex.concreteFloorRoughness([4, 4]), normalMap: realTex.concreteFloorNormal([4, 4]), normalScale: new THREE.Vector2(0.65, 0.65) }),
+    stoneDark: std({ map: realTex.concreteFloor([4, 4]), color: 0x8f887d, roughness: 0.92, roughnessMap: realTex.concreteFloorRoughness([4, 4]), normalMap: realTex.concreteFloorNormal([4, 4]), normalScale: new THREE.Vector2(0.72, 0.72) }),
+    granite: std({ map: realTex.granite([2, 2]), color: 0xdfe3e6, roughness: 0.34, normalMap: realTex.graniteNormal([2, 2]), normalScale: new THREE.Vector2(0.35, 0.35), envMapIntensity: 0.75 }),
+    roofTiles: std({ map: realTex.roofTiles([3, 4]), color: 0xf0e4d4, roughness: 0.82, normalMap: realTex.roofTilesNormal([3, 4]), normalScale: new THREE.Vector2(0.9, 0.9) }),
     trim: std({ color: 0x3a332c, roughness: 0.6 }),
     charcoal: std({ color: 0x22211f, roughness: 0.8 }),
     black: std({ color: 0x0f0f10, roughness: 0.5 }),
-    walnut: std({ map: textures.oak([2, 1], "#5f402d"), roughness: 0.58 }),
-    walnutDark: std({ map: textures.oak([2, 1], "#3b291e"), roughness: 0.56 }),
-    teak: std({ map: textures.oak([2, 3], "#9a6a40"), roughness: 0.62 }),
-    oak: std({ map: textures.oak([2, 2], "#b48d63"), roughness: 0.6 }),
-    fluted: std({ map: textures.woodSlats("#5d3d2a", "#2a1a12"), roughness: 0.66 }),
-    flutedLight: std({ map: textures.woodSlats("#a27a55", "#5a3e2b"), roughness: 0.7 }),
-    flutedDark: std({ map: textures.woodSlats("#2b2521", "#141211"), roughness: 0.78 }),
+    walnut: std({ map: realTex.woodWalnut(), roughness: 0.56 }),
+    walnutDark: std({ map: realTex.woodWalnutDark(), color: 0xf0e8df, roughness: 0.54 }),
+    teak: std({ map: realTex.woodTeak(), roughness: 0.6 }),
+    oak: std({ map: realTex.woodOak(), roughness: 0.58 }),
+    fluted: std({ map: realTex.woodWalnut([2, 1]), bumpMap: realTex.woodWalnut([2, 1]), bumpScale: 0.012, roughness: 0.66 }),
+    flutedLight: std({ map: realTex.woodTeak([2, 1]), bumpMap: realTex.woodTeak([2, 1]), bumpScale: 0.01, roughness: 0.7 }),
+    flutedDark: std({ map: realTex.woodWalnutDark([2, 1]), color: 0xf0e8df, bumpMap: realTex.woodWalnutDark([2, 1]), bumpScale: 0.012, roughness: 0.78 }),
     brass: std({ color: 0xc19b58, metalness: 0.85, roughness: 0.26 }),
     brassDark: std({ color: 0x8a6c3d, metalness: 0.8, roughness: 0.36 }),
     chrome: std({ color: 0xd6d8da, metalness: 0.95, roughness: 0.12 }),
@@ -634,20 +726,20 @@ export function createMaterials() {
     whitePlastic: std({ color: 0xf2f1ee, roughness: 0.45 }),
     ceramic: std({ color: 0xf6f4ef, roughness: 0.18, metalness: 0.0 }),
     white: std({ color: 0xf3f0e9, roughness: 0.7 }),
-    linen: std({ color: 0xd8ccb9, roughness: 0.96 }),
-    linenLight: std({ color: 0xeee7db, roughness: 0.96 }),
-    linenWhite: std({ color: 0xf6f2eb, roughness: 0.95 }),
-    olive: std({ color: 0x5a6047, roughness: 0.95 }),
-    oliveLight: std({ color: 0x8a8d72, roughness: 0.95 }),
-    terracotta: std({ color: 0xa65c3d, roughness: 0.86 }),
-    rust: std({ color: 0x8a4a32, roughness: 0.92 }),
-    leatherCognac: std({ color: 0x8b552f, roughness: 0.6 }),
-    leatherCharcoal: std({ color: 0x2e2c2b, roughness: 0.62 }),
-    velvetOlive: std({ color: 0x4c5240, roughness: 0.98 }),
-    velvetCamel: std({ color: 0xb28b63, roughness: 0.97 }),
-    velvetCream: std({ color: 0xe2d5c1, roughness: 0.97 }),
-    sofaGrey: std({ color: 0xaaa196, roughness: 0.96 }),
-    cushionBrown: std({ color: 0x7b5e45, roughness: 0.95 }),
+    linen: fabricStd({ color: 0xd8ccb9, roughness: 0.96 }),
+    linenLight: fabricStd({ color: 0xeee7db, roughness: 0.96 }),
+    linenWhite: fabricStd({ color: 0xf6f2eb, roughness: 0.95 }),
+    olive: fabricStd({ color: 0x5a6047, roughness: 0.95 }),
+    oliveLight: fabricStd({ color: 0x8a8d72, roughness: 0.95 }),
+    terracotta: fabricStd({ color: 0xa65c3d, roughness: 0.86 }),
+    rust: fabricStd({ color: 0x8a4a32, roughness: 0.92 }),
+    leatherCognac: std({ map: realTex.leather([1.5, 1.5]), color: 0xe6c39a, roughness: 0.58, normalMap: realTex.leatherNormal([1.5, 1.5]), normalScale: new THREE.Vector2(0.55, 0.55) }),
+    leatherCharcoal: std({ map: realTex.leather([1.5, 1.5]), color: 0x55565c, roughness: 0.6, normalMap: realTex.leatherNormal([1.5, 1.5]), normalScale: new THREE.Vector2(0.55, 0.55) }),
+    velvetOlive: fabricStd({ color: 0x4c5240, roughness: 0.98 }),
+    velvetCamel: fabricStd({ color: 0xb28b63, roughness: 0.97 }),
+    velvetCream: fabricStd({ color: 0xe2d5c1, roughness: 0.97 }),
+    sofaGrey: fabricStd({ color: 0xaaa196, roughness: 0.96 }),
+    cushionBrown: fabricStd({ color: 0x7b5e45, roughness: 0.95 }),
     tvBlack: phys({ color: 0x050607, roughness: 0.18, clearcoat: 0.7 }),
     screenGlow: new THREE.MeshBasicMaterial({ toneMapped: false }),
     glass: phys({
@@ -673,11 +765,12 @@ export function createMaterials() {
     bulb: new THREE.MeshBasicMaterial({ color: 0xfff2d6, toneMapped: false }),
     ledWarm: new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }),
     ledCool: new THREE.MeshBasicMaterial({ color: 0x9fe6ff, toneMapped: false }),
-    soil: std({ color: 0x3c2c20, roughness: 0.98 }),
-    bark: std({ color: 0x54402f, roughness: 0.95 }),
-    leaf: std({ color: 0x3f5b33, roughness: 0.9 }),
-    leafLight: std({ color: 0x6d8a4c, roughness: 0.9 }),
-    hedge: std({ color: 0x35502f, roughness: 0.95 }),
+    soil: std({ map: realTex.soil([2, 2]), color: 0xcbb79e, roughness: 1, normalMap: realTex.soilNormal([2, 2]), normalScale: new THREE.Vector2(0.8, 0.8) }),    petalRose: std({ color: 0xd9556f, roughness: 0.85 }),
+    petalWhite: std({ color: 0xf1e6d8, roughness: 0.88 }),
+    bark: std({ color: 0x54402f, roughness: 0.95, bumpMap: grainTex, bumpScale: 0.03 }),
+    leaf: std({ color: 0x3f5b33, roughness: 0.9, bumpMap: grainTex, bumpScale: 0.02 }),
+    leafLight: std({ color: 0x6d8a4c, roughness: 0.9, bumpMap: grainTex, bumpScale: 0.018 }),
+    hedge: std({ color: 0x35502f, roughness: 0.95, bumpMap: grainTex, bumpScale: 0.025 }),
     water: phys({
       color: 0x4d7a86,
       roughness: 0.08,

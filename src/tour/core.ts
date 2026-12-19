@@ -52,6 +52,21 @@ export const EYE = 1.64;
 export const STEP_UP = 0.34;
 export const STEP_DOWN = 0.46;
 
+export const LOUNGE = {
+  rug: { x: 4.25, z: -0.9 },
+  sofa: { x: 4.2, z: 0.25, ry: 0 },
+  table: { x: 4.0, z: -1.05 },
+  tablet: { x: 3.7, y: F2 + 0.46, z: -1.05 },
+  fire: { x: 4.25, z: -1.05 },
+  seat: { x: 4.2, z: 0.18, y: F2 + 0.02, yaw: 0, standZ: -0.5 },
+} as const;
+
+/**
+ * Terrace telescope: centred in front (south) of the solar array, straight ahead of the
+ * stair-tower door, looking north over the panels at the arc of planets.
+ */
+export const TELESCOPE = { x: 0, z: -8.5, floor: F2 } as const;
+
 export interface Collider {
   minX: number;
   maxX: number;
@@ -227,10 +242,10 @@ export const yawTo = (dx: number, dz: number) => Math.atan2(-dx, -dz);
  * support surface so landing there is safe. The tour itself begins at the first.
  */
 export const STOPS: TeleportStop[] = [
-  { id: "arrival", label: "Society avenue", group: "Outside", x: 1.7, z: sz(99.5), floor: 0, yaw: yawTo(-1.1, -15), pitch: 0.02, blurb: "The arrival: plot 60′ × 90′, on a quiet, tree-lined society avenue." },
+  { id: "arrival", label: "Society avenue", group: "Outside", x: 0.75, z: 14.64, floor: 0, yaw: yawTo(-0.9, -15), pitch: 0.02, blurb: "The arrival: plot 60′ × 90′ on a tree-lined society avenue, with a proper footpath, zebra crossing west of the main gate and neighbours out walking." },
   { id: "gate", label: "Main gate", group: "Outside", x: 0.3, z: sz(86), floor: 0, yaw: yawTo(0.1, -8), blurb: "G1 main entrance ahead. The garden lies west, the wide car gate G2 east." },
-  { id: "car_gate", label: "Car gate", group: "Outside", x: 5.1, z: sz(99), floor: 0, yaw: yawTo(0, -9), pitch: 0.01, blurb: "Wide second gate (G2): it swings open when you walk up to the middle of it." },
-  { id: "garden", label: "Garden & jhula", group: "Garden", x: -0.75, z: 10.4, floor: 0, yaw: yawTo(-4.4, -2.6), pitch: -0.02, blurb: "A lawn, layered flower beds and a teak jhula under the frangipani." },
+  { id: "car_gate", label: "Car gate", group: "Outside", x: 5.1, z: 14.64, floor: 0, yaw: yawTo(0.05, -9), pitch: 0.01, blurb: "Wide second gate (G2) with its own paved apron across the footpath — no signpost or lamp stands in its way. It swings open as you approach." },
+  { id: "garden", label: "Garden & jhula", group: "Garden", x: -4.6, z: 9.6, floor: 0, yaw: yawTo(-1.2, -1.9), pitch: -0.02, blurb: "A lawn, layered rose beds and a teak jhula tucked between the plants and the cars — and turned to face them." },
   { id: "parking", label: "Carport", group: "Garden", x: 6.8, z: 11.7, floor: 0, yaw: yawTo(-2.2, -5.2), pitch: -0.02, blurb: "A grand tourer, the family SUV and a superbike share a slatted teak carport." },
   { id: "entrance", label: "Main entrance", group: "Ground floor", x: hx(20.6), z: hz(48.3), floor: 0, yaw: yawTo(0.2, -5), blurb: "Double teak doors open into a stone foyer, with the living room to the west." },
   { id: "foyer", label: "Foyer & stairs", group: "Ground floor", x: 0.05, z: 0.1, floor: GY, yaw: yawTo(0.2, -4), blurb: "The stair rises ahead-right. The wide hall arch leads to the private rooms." },
@@ -243,16 +258,17 @@ export const STOPS: TeleportStop[] = [
   { id: "guest", label: "Guest WC", group: "Ground floor", x: 4.72, z: -5.55, floor: GY, yaw: yawTo(0.85, -1.15), pitch: -0.04, blurb: "Repaired guest washroom with walk-in rain shower, floating vanity and sconces." },
   { id: "hall", label: "Passage", group: "Ground floor", x: 2.83, z: -5.4, floor: GY, yaw: yawTo(-9.3, 0.4), blurb: "The private spine of the ground floor." },
   { id: "landing", label: "Stair landing", group: "First floor", x: 0.15, z: -4.25, floor: F1, yaw: yawTo(0.75, 3.2), pitch: -0.02, blurb: "Open first-floor arrival linking bedrooms, gaming, theatre and balcony." },
-  { id: "gaming", label: "Gaming", group: "First floor", x: -4.55, z: -3.95, floor: F1, yaw: yawTo(2.4, 4.2), pitch: -0.03, blurb: "Blacked-out and neon-lit: OLED wall with PS5, racing simulator, battle station and arcade." },
+  { id: "gaming", label: "Gaming", group: "First floor", x: -3.45, z: -3.15, floor: F1, yaw: yawTo(2.4, 4.2), pitch: -0.03, blurb: "Blacked-out and neon-lit, with every station given its own clear footprint: OLED wall with PS5, arcade cabinet in the north-east corner, racing simulator and the three-screen battle station." },
   { id: "theatre", label: "Theatre", group: "First floor", x: 3.93, z: -3.8, floor: F1, yaw: yawTo(0, 5.2), pitch: 0.02, blurb: "Eight recliners split around a wide central aisle to walk straight to the 120-inch screen." },
-  { id: "bed3", label: "Bedroom 3", group: "First floor", x: -2.15, z: -8.35, floor: F1, yaw: yawTo(-1.66, -2.05), blurb: "First-floor suite with an olive headboard and a stone ensuite." },
+  { id: "bed3", label: "Bedroom 3", group: "First floor", x: -2.15, z: -8.35, floor: F1, yaw: yawTo(-1.66, -2.05), blurb: "First-floor suite with an olive headboard and a stone ensuite — and “I love you R” in neon over the bed, carved in the wall, framed, on both nightstands and stitched on the bench cushion." },
   { id: "bed4", label: "Bedroom 4", group: "First floor", x: 2.05, z: -8.2, floor: F1, yaw: yawTo(1.7, -2.2), blurb: "The fourth bedroom, with warm rust accents and a quiet garden view." },
-  { id: "bal3", label: "Bed 3 balcony", group: "First floor", x: -6.85, z: -9.75, floor: F1, yaw: yawTo(-3, 1.4), pitch: -0.06, blurb: "Sliding glass shutters open onto a lawned balcony with flowers, chairs and a glass rail." },
-  { id: "bal4", label: "Bed 4 balcony", group: "First floor", x: 6.85, z: -9.75, floor: F1, yaw: yawTo(3, 1.4), pitch: -0.06, blurb: "The matching east balcony, off Bedroom 4." },
+  { id: "bal3", label: "Bed 3 balcony", group: "First floor", x: -6.85, z: -9.75, floor: F1, yaw: yawTo(-3, 1.4), pitch: -0.06, blurb: "A lawned balcony with flowers, chairs and a glass rail, now sheltered by a tiled canopy with warm downlights and a teak soffit." },
+  { id: "bal4", label: "Bed 4 balcony", group: "First floor", x: 6.85, z: -9.75, floor: F1, yaw: yawTo(3, 1.4), pitch: -0.06, blurb: "The matching east balcony under its own tiled canopy, with festoon lights, sconces and a rain-friendly teak soffit." },
   { id: "lounge", label: "Study / Lounge", group: "First floor", x: 0.0, z: -6.2, floor: F1, yaw: yawTo(0, -3.5), pitch: -0.02, blurb: "An open reading lounge and study with a desk and bookcase — no door." },
   { id: "laundry", label: "Laundry", group: "First floor", x: 5.05, z: -5.55, floor: F1, yaw: yawTo(-0.7, -1.2), pitch: -0.34, blurb: "Washer, dryer, folding counter and linen storage, tucked off the upper hall." },
   { id: "balcony", label: "Balcony", group: "First floor", x: 0.61, z: -0.4, floor: F1, yaw: yawTo(0, 6), pitch: -0.04, blurb: "Two chairs with a clear walk between them, straight to the glass rail." },
-  { id: "terrace", label: "Open terrace", group: "Terrace", x: -4.35, z: -9.25, floor: F2, yaw: yawTo(0.55, 7.45), pitch: 0.0, blurb: "A simple rooftop terrace: solar panels, flower pots and long views over the society." },
+  { id: "terrace", label: "Terrace door", group: "Terrace", x: 1.22, z: -5.38, floor: F2, yaw: yawTo(2.95, 3.9), pitch: -0.02, blurb: "Follow the east side of the stair tower to the listening lounge." },
+  { id: "telescope", label: "Telescope", group: "Terrace", x: 0.0, z: -7.15, floor: F2, yaw: yawTo(-0.35, -1), pitch: 0.46, blurb: "The telescope stands in front of the solar array. At night the planets arc overhead: G looks through it, drag turns the planet, scroll or pinch zooms." },
   { id: "jhula", label: "Terrace jhula", group: "Terrace", x: -3.5, z: 0.3, floor: F2, yaw: yawTo(0, -2.2), pitch: -0.01, blurb: "The long three-seat jhula on its own lawn, under a slatted pergola with string lights." },
-  { id: "skylounge", label: "Sky lounge", group: "Terrace", x: 4.05, z: 0.8, floor: F2, yaw: yawTo(0, -3), pitch: -0.04, blurb: "Sofa, armchairs and a fire bowl under a teak pergola, all facing the front." },
+  { id: "skylounge", label: "Sky lounge", group: "Terrace", x: 3.55, z: -5.2, floor: F2, yaw: yawTo(0.082, 1), pitch: -0.04, blurb: "Step under the pergola. F seats you on the sofa; T opens the listening tablet beside the fire bowl." },
 ];

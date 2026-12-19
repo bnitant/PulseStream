@@ -1,4 +1,4 @@
-import { Aperture, Camera, CloudFog, Eye, Footprints, Gauge, Lightbulb, Moon, RotateCcw, Sun, Sunset } from "lucide-react";
+import { Aperture, Camera, CloudFog, CloudRain, Eye, Footprints, Gauge, Lightbulb, Moon, RotateCcw, Snowflake, Sun, Sunset } from "lucide-react";
 import type { Adjust, DayMode } from "../tour/world";
 import type { Feel } from "../tour/engine";
 
@@ -7,6 +7,8 @@ export interface DockState {
   adjust: Adjust;
   feel: Feel;
   highQuality: boolean;
+  rain: boolean;
+  snow: boolean;
 }
 
 interface Props {
@@ -17,13 +19,15 @@ interface Props {
   onAdjust: (a: Partial<Adjust>) => void;
   onFeel: (f: Partial<Feel>) => void;
   onQuality: (high: boolean) => void;
+  onRain: (on: boolean) => void;
+  onSnow: (on: boolean) => void;
   onReset: () => void;
   onSnapshot: () => void;
   onLook: () => void;
 }
 
 const MODES: { id: DayMode; label: string; icon: typeof Sun; tint: string }[] = [
-  { id: "day", label: "Day", icon: Sun, tint: "#8fc4ee" },
+  { id: "day", label: "Sunrise", icon: Sun, tint: "#8fc4ee" },
   { id: "afternoon", label: "Golden", icon: Sunset, tint: "#e9b071" },
   { id: "night", label: "Night", icon: Moon, tint: "#9fb4e8" },
 ];
@@ -75,8 +79,8 @@ function Slider({
   );
 }
 
-export default function SceneDock({ state, locked, coarse, onMode, onAdjust, onFeel, onQuality, onReset, onSnapshot, onLook }: Props) {
-  const { mode, adjust, feel, highQuality } = state;
+export default function SceneDock({ state, locked, coarse, onMode, onAdjust, onFeel, onQuality, onRain, onSnow, onReset, onSnapshot, onLook }: Props) {
+  const { mode, adjust, feel, highQuality, rain, snow } = state;
   return (
     <aside
       aria-label="Scene controls"
@@ -126,6 +130,19 @@ export default function SceneDock({ state, locked, coarse, onMode, onAdjust, onF
               );
             })}
           </div>
+        </div>
+
+        <div className="h-px bg-white/10" />
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button onClick={() => onRain(!rain)} aria-pressed={rain}
+            className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[9px] font-semibold uppercase tracking-[0.12em] transition ${rain ? "border-[#8fbfdd]/55 bg-[#8fbfdd]/20 text-[#cfebff]" : "border-white/12 bg-white/4 text-[#e8dcc6]/75 hover:bg-white/10"}`}>
+            <CloudRain size={14} /> Rain {rain ? "on" : "off"}
+          </button>
+          <button onClick={() => onSnow(!snow)} aria-pressed={snow}
+            className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[9px] font-semibold uppercase tracking-[0.12em] transition ${snow ? "border-[#cfe8ff]/60 bg-white/18 text-white" : "border-white/12 bg-white/4 text-[#e8dcc6]/75 hover:bg-white/10"}`}>
+            <Snowflake size={14} /> Snow {snow ? "on" : "off"}
+          </button>
         </div>
 
         <div className="h-px bg-white/10" />

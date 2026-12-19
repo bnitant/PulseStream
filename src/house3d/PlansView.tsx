@@ -110,13 +110,13 @@ const LEVEL_NOTES: Record<TabId, { summary: string; items: string[]; intro: stri
   },
   first: {
     intro: "Balconies to both bedrooms, a dark gaming room, an easy study.",
-    summary: "Bedrooms 3 and 4 each open through sliding glass shutters (D21, D22) onto a 5′ × 10′ lawned balcony with flowers, chairs and a glass rail. The gaming room is blacked out with neon lighting, a PS5, a racing simulator and its sofa against the curtained window. The study has a free-standing desk chair, and the front balcony has two chairs with a walkway between them.",
-    items: ["Bedroom 3 & 4 balconies · rose climbers, festoons, hanging pots", "Gaming room: blackout drapes, PS5, racing simulator, arcade", "Study: desk chair with clear floor, wall TV, two sofa cushions", "Mini theatre aisle · laundry with small drawers · front balcony for two"],
+    summary: "Bedrooms 3 and 4 each open through sliding glass shutters (D21, D22) onto a 5′ × 10′ lawned balcony with flowers, chairs and a glass rail. The gaming room is blacked out with neon lighting and four clearly separated play zones — a PS5/OLED media wall, an arcade cabinet on the north wall, a racing simulator in the south-east corner and a three-screen battle station on the south wall — each with its own clear chair or standing space. The study has a free-standing desk chair, and the front balcony has two chairs with a walkway between them.",
+    items: ["Bedroom 3 & 4 balconies · tiled rain canopies, warm downlights, teak soffits, rose climbers and festoons", "Gaming room: blackout drapes, PS5, racing simulator, arcade", "Study: desk chair with clear floor, wall TV, two sofa cushions", "Mini theatre aisle · laundry with small drawers · front balcony for two"],
   },
   terrace: {
-    intro: "The roof: a long jhula on a lawn and a front-facing sky lounge.",
-    summary: "The stair leaves the mumty through D20. To the west a long three-seat jhula sits on its own lawn; to the east a teak pergola shelters a sofa, two armchairs and a fire bowl, all turned towards the front of the house. Solar panels, the water tank and flower pots complete the roof.",
-    items: ["Long jhula under a pergola, on a lawn", "Sky lounge: sofa, armchairs and fire bowl facing the front", "4 × solar panels (7′ × 3′-6″ each) and water tank", "Flower pots and a line of light round the parapet"],
+    intro: "The roof: a long jhula and a listening lounge under teak slats.",
+    summary: "The stair leaves the mumty through D20. To the west a long three-seat jhula sits on its own lawn; to the east a teak pergola shelters a north-facing sofa, one armchair and a stone table with a listening tablet and a brass fire bowl. Solar panels, the water tank and flower pots complete the roof.",
+    items: ["Long jhula under a pergola, on a lawn", "Sky lounge: north-facing sofa, listening tablet and fire bowl", "4 × solar panels (7′ × 3′-6″ each) and water tank", "Flower pots and a line of light round the parapet"],
   },
 };
 
@@ -475,15 +475,14 @@ function FloorSheet({ kind }: { kind: "ground" | "first" | "terrace" }) {
         {line(13.8, 30.8, 13.8, 35.2, "#7d5c35", 1.8)}
         {txt(8.5, 29.3, "LONG JHULA ON LAWN", 6.1, 600)}
         {txt(8.5, 38.6, "faces the front ↓", 5.2, 500, soft)}
-        {/* sky lounge under a pergola, all seats facing the front */}
-        {rect(28.2, 29.0, 10.2, 10.8, "rgba(241,227,202,0.5)", "#a98a56", 0.9, 2)}
-        {smallFurn(29.7, 29.5, 7.2, 2.9, "#f5efe4", ink, 3)}
-        {smallFurn(28.5, 34.2, 2.6, 2.6, "#f5efe4", ink, 3)}
-        {smallFurn(35.5, 34.2, 2.6, 2.6, "#f5efe4", ink, 3)}
-        {smallFurn(31.6, 34.1, 3.3, 1.9, "#e9dece", ink, 2)}
-        <circle cx={X(33.25)} cy={Y(35.05)} r={0.55 * S} fill="#e9a04e" stroke="#a9682a" strokeWidth={0.8} />
-        {txt(33.3, 38.4, "SKY LOUNGE", 6.1, 600)}
-        {txt(33.3, 41.0, "faces the front ↓", 5.2, 500, soft)}
+        {/* World layout converted to feet: x = 20 + metres / 0.3048, y = 39 + z / 0.3048. */}
+        {rect(29.5, 30.5, 8.2, 11.5, "rgba(241,227,202,0.5)", "#a98a56", 0.9, 2)}
+        {smallFurn(30.0, 38.35, 7.55, 2.95, "#f5efe4", ink, 3)}
+        {smallFurn(35.0, 34.1, 2.6, 2.8, "#d3b28a", ink, 3)}
+        {smallFurn(31.82, 34.64, 2.62, 1.84, "#e9dece", ink, 2)}
+        {smallFurn(31.55, 35.1, 1.18, 0.65, "#241d36", ink, 1)}
+        <circle cx={X(33.94)} cy={Y(35.55)} r={0.49 * S} fill="#e9a04e" stroke="#a9682a" strokeWidth={0.8} />
+        {txt(33.6, 32.1, "SKY LOUNGE", 6.1, 600)}
         <circle cx={X(34)} cy={Y(12)} r={2.2 * S} fill="#dbe3e8" stroke="#7f9098" strokeWidth={0.9} />
         {txt(34, 15.45, "WATER TANK", 5.8, 600, soft)}
         {txt(20, 20.2, "OPEN TERRACE  ·  40′ × 44′", 8, 600)}
@@ -651,7 +650,7 @@ function FloorSheet({ kind }: { kind: "ground" | "first" | "terrace" }) {
   const sheetNo = kind === "ground" ? "A-02" : kind === "first" ? "A-03" : "A-04";
 
   return (
-    <svg viewBox={wide ? "-90 0 1180 1016" : "0 0 1000 1016"} role="img" aria-label={`${sheetName} of the Aurelia house`} className="h-auto w-[720px] max-w-none md:w-full md:min-w-0">
+    <svg viewBox={wide ? "-90 0 1180 1016" : "0 0 1000 1016"} role="img" aria-label={`${sheetName} of the Diku house`} className="h-auto w-[720px] max-w-none md:w-full md:min-w-0">
       <rect x={wide ? -90 : 0} y="0" width={wide ? 1180 : 1000} height="1016" fill="#fcfaf6" />
       <g>{topDim}</g>
       <g>{leftDim}</g>
@@ -669,7 +668,7 @@ function FloorSheet({ kind }: { kind: "ground" | "first" | "terrace" }) {
       <rect x={X(0) + 5} y={Y(0) + 5} width={40 * S - 10} height={44 * S - 10} fill="none" stroke="#e8e0d4" strokeWidth={0.8} />
       <line x1={OX} y1={OY + 44 * S + 36} x2={OX + 40 * S} y2={OY + 44 * S + 36} stroke="#2d2721" strokeWidth={1} />
       <text x={OX} y={OY + 44 * S + 55} fontSize={11} fontWeight={700} letterSpacing="1.6" fill="#2a241e" fontFamily="Manrope, ui-sans-serif, sans-serif">
-        AURELIA · THE COURTYARD HOUSE
+        DIKU · THE COURTYARD HOUSE
       </text>
       <text x={OX} y={OY + 44 * S + 71} fontSize={8.8} fill="#84786a" fontFamily="Manrope, ui-sans-serif, sans-serif">
         {sheetName.charAt(0) + sheetName.slice(1).toLowerCase()} · furniture resolved for the 3D walkthrough · dimensions in feet
@@ -705,7 +704,7 @@ function SiteSheet() {
   const px = (ft: number) => x0 + ft * k;
   const py = (ft: number) => y0 + ft * k;
   return (
-    <svg viewBox="0 0 1000 1000" role="img" aria-label="Site plan of the Aurelia plot in its society" className="h-auto w-[700px] max-w-none md:w-full md:min-w-0">
+    <svg viewBox="0 0 1000 1000" role="img" aria-label="Site plan of the Diku plot in its society" className="h-auto w-[700px] max-w-none md:w-full md:min-w-0">
       <rect x="0" y="0" width="1000" height="1000" fill="#fcfaf6" />
       {/* neighbours & road */}
       <rect x={px(-14)} y={py(0)} width={14 * k} height={90 * k} fill="#e9e4da" stroke="#c9c0b2" />
@@ -812,7 +811,7 @@ function SiteSheet() {
         <rect key={i} x={px(10 + (x as number))} y={py(6 + (y as number))} width={(w as number) * k} height={(d as number) * k} fill={c as string} stroke="#d6cbbc" strokeWidth="0.6" />
       ))}
       <text x={px(30)} y={py(29.2)} fontSize="15" fontWeight="600" textAnchor="middle" fill="#2a241e" fontFamily="Cormorant Garamond, Georgia, serif">
-        AURELIA
+        DIKU
       </text>
       <text x={px(30)} y={py(31.0)} fontSize="8.2" textAnchor="middle" fill="#756a5d" fontFamily="Manrope, ui-sans-serif, sans-serif">
         HOUSE · 40′ × 44′ · GROUND + FIRST + TERRACE
@@ -928,7 +927,7 @@ export default function PlansView({ onBack, onEnter3D }: { onBack: () => void; o
           <button onClick={onBack} className="group flex min-w-0 items-center gap-3 text-left">
             <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[#9a7d50] font-serif text-lg leading-none text-[#6f5a3d]">A</span>
             <span>
-              <span className="block font-serif text-[18px] leading-none tracking-[0.2em] text-[#241f19] sm:text-[19px] sm:tracking-[0.24em]">AURELIA</span>
+              <span className="block font-serif text-[18px] leading-none tracking-[0.2em] text-[#241f19] sm:text-[19px] sm:tracking-[0.24em]">DIKU</span>
               <span className="mt-1.5 hidden whitespace-nowrap text-[9px] uppercase tracking-[0.3em] text-[#7d705f] sm:block">The Courtyard House</span>
             </span>
           </button>
@@ -1089,7 +1088,7 @@ export default function PlansView({ onBack, onEnter3D }: { onBack: () => void; o
             </div>
 
             <p className="mt-5 text-[10.5px] leading-[1.8] text-[#8b7e6d]">
-              Aurelia · private residence · 4 bedrooms · 4 baths + guest WC · 8-seat mini theatre · gaming room · prayer room ·
+              Diku · private residence · 4 bedrooms · 4 baths + guest WC · 8-seat mini theatre · gaming room · prayer room ·
               garden + terrace swings · solar array. Ground + first + terrace, all walkable.
             </p>
           </aside>

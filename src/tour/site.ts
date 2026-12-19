@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { F2, GY, S, STAIR, hx, hz, sx, sz } from "./core";
-import type { Ctx } from "./context";
+import type { Ctx, SwingRide } from "./context";
 import { addDoorLeaf, addDoorPlaque } from "./shell";
 import { pottedPlant } from "./furniture";
 import { gatePlaqueMaterial } from "./luxury";
@@ -19,14 +19,15 @@ import {
   textures,
 } from "./lib";
 import { buildFamilyCar, buildSportsBike, buildSportsCar } from "./vehicles";
+import { buildAvenue } from "./avenue";
+import { realTex } from "./realtex";
+import { ROAD0, WALK_S1 } from "./streetCoords";
 
 const PX0 = sx(0);
 const PX1 = sx(60);
 const PZ0 = sz(0);
 const PZ1 = sz(90);
 const GX = sx(31); // centre of the gate and the house's entry axis
-const ROAD0 = 13.95;
-const ROAD1 = 21.0;
 
 interface GroundMats {
   lawn: THREE.MeshStandardMaterial;
@@ -42,24 +43,54 @@ let groundCache: GroundMats | null = null;
 function groundMats(): GroundMats {
   if (groundCache) return groundCache;
   groundCache = {
-    lawn: new THREE.MeshStandardMaterial({ map: textures.grass([8, 11]), roughness: 0.97, envMapIntensity: 0.2 }),
-    lawnDark: new THREE.MeshStandardMaterial({ color: 0x4e6a3e, roughness: 0.98 }),
+    lawn: new THREE.MeshStandardMaterial({
+      map: realTex.grass([16, 12]),
+      normalMap: realTex.grassNormal([16, 12]),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.96,
+      envMapIntensity: 0.18,
+    }),
+    lawnDark: new THREE.MeshStandardMaterial({
+      map: realTex.grass([18, 14]),
+      color: 0xb9c9a4,
+      normalMap: realTex.grassNormal([18, 14]),
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.97,
+      envMapIntensity: 0.18,
+    }),
     asphalt: new THREE.MeshStandardMaterial({
-      map: textures.stoneFloor("#383a3a", "#303131", 2, [26, 4]),
-      roughness: 0.92,
+      map: realTex.asphalt([26, 4]),
+      normalMap: realTex.asphaltNormal([26, 4]),
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: realTex.asphaltRoughness([26, 4]),
+      roughness: 1,
       envMapIntensity: 0.2,
     }),
     pavers: new THREE.MeshStandardMaterial({
-      map: textures.stonePavers("#c3b7a5", "#a59784", [2, 10]),
-      roughness: 0.88,
+      map: realTex.pavers([2, 10]),
+      color: 0xded7c9,
+      normalMap: realTex.paversNormal([2, 10]),
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: realTex.paversRoughness([2, 10]),
+      roughness: 0.95,
       envMapIntensity: 0.25,
     }),
     paving: new THREE.MeshStandardMaterial({
-      map: textures.stonePavers("#a89f92", "#898073", [5, 6]),
-      roughness: 0.86,
+      map: realTex.pavers([5, 6]),
+      color: 0xdbd2bf,
+      normalMap: realTex.paversNormal([5, 6]),
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: realTex.paversRoughness([5, 6]),
+      roughness: 0.92,
       envMapIntensity: 0.25,
     }),
-    earth: new THREE.MeshStandardMaterial({ color: 0x4e5741, roughness: 1 }),
+    earth: new THREE.MeshStandardMaterial({
+      map: realTex.soil([10, 10]),
+      color: 0xc0af98,
+      normalMap: realTex.soilNormal([10, 10]),
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 1,
+    }),
     bayLine: new THREE.MeshStandardMaterial({ color: 0xd7cdbb, roughness: 0.8 }),
     roadLine: new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.82 }),
   };
@@ -304,6 +335,25 @@ function steppingPath(ctx: Ctx, pts: [number, number][], w = 0.95, d = 0.55) {
 /*  Jhula – a suspended two-seat swing                                */
 /* ------------------------------------------------------------------ */
 
+/** Square timber member running between two points (knee braces). */
+function strut(parent: THREE.Object3D, a: [number, number, number], b: [number, number, number], size: number, mat: THREE.Material) {
+  const va = new THREE.Vector3(...a);
+  const vb = new THREE.Vector3(...b);
+  const dir = vb.clone().sub(va);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(size, dir.length(), size), mat);
+  m.position.copy(va).add(vb).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/**
+ * A jhula with a load path you can read: four posts on stone footings carry side
+ * plates; two hanger beams span between the plates directly above the seat; four
+ * equal brass chains drop from eye-bolts in those beams to brackets on the seat's
+ * armrests. Because the chains are equal and parallel the seat swings level.
+ */
 function jhula(
   ctx: Ctx,
   x: number,
@@ -320,23 +370,51 @@ function jhula(
   const g = group(ctx.root, x, yBase, z, ry, "jhula");
   const frameMat = outdoor ? M.teak : M.walnut;
   const H = 2.62;
+  const POST = 0.13;
   const postX = width / 2 + 0.42;
   const postZ = depth / 2 + 0.42;
-  // stone pad
+  // foundation: a round stone pad for the garden swing, a timber deck for the terrace
   if (withPad) {
     const pad = mesh(ctx.root, new THREE.CylinderGeometry(1.42, 1.48, 0.09, 40), M.concrete, x, yBase + 0.04, z, { cast: false });
     pad.receiveShadow = true;
     pad.name = "jhula pad";
+  } else {
+    for (let i = 0; i < 15; i++) {
+      box(ctx.root, 0.19, 0.055, 4.6, M.teak, x - 1.42 + i * 0.2, yBase + 0.055, z, { cast: false });
+    }
+    box(ctx.root, 3.1, 0.07, 4.62, M.charcoal, x, yBase + 0.018, z, { cast: false });
   }
-  // posts and top frame
+
+  /* ----------------------------- supporting frame ----------------------------- */
   for (const s of [-1, 1]) {
-    box(g, 0.115, H, 0.115, frameMat, s * postX, H / 2, postZ, { cast: true });
-    box(g, 0.115, H, 0.115, frameMat, s * postX, H / 2, -postZ, { cast: true });
-    box(g, 0.16, 0.13, postZ * 2 + 0.25, frameMat, s * postX, H, 0, { cast: true });
     for (const zz of [-postZ, postZ]) {
-      box(g, postX * 2 + 0.3, 0.1, 0.13, frameMat, 0, H - 0.24, zz, { cast: true });
-      // little curved braces
-      box(g, 0.32, 0.09, 0.09, frameMat, s * (postX - 0.18), H - 0.42, zz, { rz: s * -0.75, cast: false });
+      const px = s * postX;
+      const inZ = zz > 0 ? -1 : 1;
+      // footing, brass shoe and post
+      box(g, 0.3, 0.14, 0.3, M.stoneDark, px, 0.07, zz, { cast: false });
+      box(g, POST + 0.036, 0.16, POST + 0.036, M.brassDark, px, 0.22, zz, { cast: false });
+      box(g, POST, H, POST, frameMat, px, H / 2, zz, { cast: true });
+      // knee braces under the tie beam (along X) and under the side plate (along Z)
+      strut(g, [px, H - 0.8, zz], [px - s * 0.5, H - 0.3, zz], 0.08, frameMat);
+      strut(g, [px, H - 0.6, zz], [px, H - 0.07, zz + inZ * 0.5], 0.08, frameMat);
+    }
+    // side plates sit on the post heads
+    box(g, 0.16, 0.14, postZ * 2 + 0.36, frameMat, s * postX, H, 0, { cast: true });
+  }
+  // front and back tie beams, housed through the posts just below the plates
+  for (const zz of [-postZ, postZ]) box(g, postX * 2 + 0.36, 0.12, 0.12, frameMat, 0, H - 0.24, zz, { cast: true });
+
+  // Hanger beams: these carry the swing. They span plate to plate, directly over the chains.
+  const zRear = -depth / 2 + 0.05;
+  const zFront = depth / 2 - 0.06;
+  const chainX = width / 2 + 0.035;
+  const yAnchor = H - 0.13;
+  for (const hz0 of [zRear, zFront]) {
+    box(g, postX * 2 + 0.16, 0.15, 0.13, frameMat, 0, H, hz0, { cast: true });
+    for (const s of [-1, 1]) {
+      // brass bearing plate and eye-bolt under the beam
+      box(g, 0.1, 0.02, 0.1, M.brassDark, s * chainX, H - 0.085, hz0, { cast: false });
+      cyl(g, 0.012, 0.012, 0.05, M.brass, s * chainX, H - 0.11, hz0, { seg: 8, cast: false });
     }
   }
   if (pergola) {
@@ -346,35 +424,57 @@ function jhula(
     }
     box(g, 0.06, 0.06, postZ * 2 + 0.6, materialCache.brassDark, 0, H + 0.16, 0, { cast: false });
   }
-  // hanging swing: pivot at top, seat suspended from four brass rods
-  const pivot = group(g, 0, H - 0.25, 0);
-  const seatY = -1.75;
-  const seat = group(pivot, 0, seatY, 0);
+
+  /* ---------------------------------- seat ---------------------------------- */
+  const seatBase = 0.34; // underside of the seat frame above the floor
+  const armY = 0.5; // chain brackets sit on the armrests
+  const chainLen = yAnchor - (seatBase + armY);
+  const seat = group(g, 0, seatBase, 0);
+  const id = outdoor ? "garden" : "terrace";
+  const approach = new THREE.Vector3(0, 0, depth / 2 + 0.83).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+  const ride: SwingRide = { id, root: g, seat, floor: yBase > 3 ? F2 : 0, centerX: x, centerZ: z,
+    approachX: x + approach.x, approachZ: z + approach.z, occupied: false };
+  ctx.swings.push(ride);
   // teak seat frame
   box(seat, width, 0.085, depth, frameMat, 0, 0.06, 0, { cast: true });
   box(seat, width, 0.06, 0.08, frameMat, 0, -0.02, -depth / 2 + 0.04, { cast: false });
   box(seat, width, 0.06, 0.08, frameMat, 0, -0.02, depth / 2 - 0.04, { cast: false });
   // backrest frame and spindles
   for (const s of [-1, 1]) {
-    box(seat, 0.09, 0.95, 0.09, frameMat, s * (width / 2 - 0.05), 0.5, -depth / 2 + 0.05, { cast: true });
+    const ax = s * (width / 2 - 0.05);
+    box(seat, 0.09, 0.95, 0.09, frameMat, ax, 0.5, zRear, { cast: true });
+    // front arm post and armrest tying it back to the rear post
+    box(seat, 0.08, 0.4, 0.08, frameMat, ax, 0.3, zFront, { cast: true });
+    box(seat, 0.1, 0.05, zFront - zRear + 0.08, frameMat, ax, armY + 0.005, (zFront + zRear) / 2, { cast: true });
+    // brass chain brackets on the outer face of each armrest end
+    for (const bz of [zRear, zFront]) box(seat, 0.05, 0.07, 0.06, M.brass, s * (width / 2 + 0.022), armY, bz, { cast: false });
   }
-  box(seat, width, 0.085, 0.1, frameMat, 0, 0.97, -depth / 2 + 0.05, { cast: true });
+  box(seat, width, 0.085, 0.1, frameMat, 0, 0.97, zRear, { cast: true });
   for (let i = 0; i < 9; i++) {
-    box(seat, 0.035, 0.82, 0.035, frameMat, -width / 2 + 0.2 + i * ((width - 0.4) / 8), 0.5, -depth / 2 + 0.05, { cast: false });
+    box(seat, 0.035, 0.82, 0.035, frameMat, -width / 2 + 0.2 + i * ((width - 0.4) / 8), 0.5, zRear, { cast: false });
   }
   // plush seat and back cushions
-  rbox(seat, width - 0.16, 0.16, depth - 0.12, M.linenWhite, 0, 0.18, 0.02, 0.06);
-  rbox(seat, width - 0.16, 0.62, 0.14, M.linen, 0, 0.62, -depth / 2 + 0.17, 0.06, { rx: -0.12 });
+  rbox(seat, width - 0.24, 0.16, depth - 0.12, M.linenWhite, 0, 0.18, 0.02, 0.06);
+  rbox(seat, width - 0.24, 0.62, 0.14, M.linen, 0, 0.62, -depth / 2 + 0.17, 0.06, { rx: -0.12 });
   for (const s of [-1, 1]) {
     rbox(seat, 0.42, 0.4, 0.13, s < 0 ? M.velvetOlive : M.velvetCamel, s * (width / 4 - 0.02), 0.57, -depth / 2 + 0.28, 0.07, { rx: -0.22, ry: s * 0.12 });
   }
-  // four brass rods
-  for (const sxr of [-1, 1]) for (const szr of [-1, 1]) {
-    const top = new THREE.Vector3(sxr * (width / 2 - 0.08), 0.0, szr * (depth / 2 - 0.1));
-    const bottom = new THREE.Vector3(sxr * (width / 2 - 0.08), seatY + 0.95, szr * (depth / 2 - 0.2));
-    tubeLocal(pivot, [top.x, top.y, top.z], [bottom.x, bottom.y, bottom.z], 0.016, M.brass);
+
+  /* --------------------------------- chains --------------------------------- */
+  const chains: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    for (const cz of [zRear, zFront]) {
+      const link = group(g, s * chainX, yAnchor, cz);
+      cyl(link, 0.011, 0.011, chainLen, M.brass, 0, -chainLen / 2, 0, { seg: 8, cast: true });
+      mesh(link, new THREE.TorusGeometry(0.026, 0.007, 6, 14), M.brass, 0, -0.012, 0, { ry: Math.PI / 2, cast: false });
+      mesh(link, new THREE.TorusGeometry(0.026, 0.007, 6, 14), M.brass, 0, -chainLen + 0.02, 0, { ry: Math.PI / 2, cast: false });
+      const beads = Math.floor(chainLen / 0.27);
+      for (let i = 1; i < beads; i++) ball(link, 0.024, M.brass, 0, -(i / beads) * chainLen, 0, { sy: 1.35, seg: 8, cast: false });
+      chains.push(link);
+    }
   }
-  // Proper catenary string lights anchored cleanly to the front and back pergola beams
+
+  // Proper catenary string lights anchored cleanly to the front and back tie beams
   const bulbs = group(g);
   for (const zz of [-postZ + 0.06, postZ - 0.06]) {
     const pts: THREE.Vector3[] = [];
@@ -382,7 +482,7 @@ function jhula(
       const t = i / 12;
       const bx = -postX + t * postX * 2;
       const sag = Math.sin(t * Math.PI) * 0.22;
-      pts.push(new THREE.Vector3(bx, H - 0.24 - sag, zz));
+      pts.push(new THREE.Vector3(bx, H - 0.31 - sag, zz));
     }
     const curve = new THREE.CatmullRomCurve3(pts);
     const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.007, 6, false), materialCache.trim);
@@ -414,15 +514,16 @@ function jhula(
       }
     }
   }
-  // Gentle pendulum animation + soft spatial swing creak at the peak of each arc when standing nearby
+  // Pendulum: every chain turns about its own eye-bolt and the seat rides the arc, staying level.
   const phase = x * 0.4 + z * 0.3;
   let lastSign = 1;
   ctx.anim.push({
     update(t, _dt, px, py, pz) {
-      const amp = 0.042;
-      const s = Math.sin(t * 0.85 + phase);
-      pivot.rotation.x = s * amp;
-      pivot.rotation.z = Math.sin(t * 0.41 + phase * 2) * amp * 0.32;
+      const speed = ride.occupied ? 1.72 : 1.22;
+      const s = Math.sin(t * speed + phase);
+      const theta = s * (ride.occupied ? 0.165 : 0.04);
+      for (const link of chains) link.rotation.x = theta;
+      seat.position.set(0, yAnchor - chainLen * Math.cos(theta) - armY, -chainLen * Math.sin(theta));
       const curSign = s >= 0 ? 1 : -1;
       if (curSign !== lastSign) {
         lastSign = curSign;
@@ -431,13 +532,15 @@ function jhula(
       }
     },
   });
-  // colliders: posts and the padded seat
+  // colliders: footings/posts and the seat (with its swing travel)
   for (const sxr of [-1, 1]) for (const szr of [-1, 1]) {
     const wx = x + (sxr * postX) * Math.cos(ry) + (szr * postZ) * Math.sin(ry);
     const wz = z - (sxr * postX) * Math.sin(ry) + (szr * postZ) * Math.cos(ry);
-    ctx.world.box(wx - 0.1, wx + 0.1, wz - 0.1, wz + 0.1, yBase, yBase + H, "jhula post");
+    ctx.world.box(wx - 0.15, wx + 0.15, wz - 0.15, wz + 0.15, yBase, yBase + H, "jhula post");
   }
-  ctx.world.box(x - width / 2 - 0.12, x + width / 2 + 0.12, z - depth / 2 - 0.12, z + depth / 2 + 0.12, yBase + 0.02, yBase + 0.95, "jhula seat");
+  const halfX = (width / 2 + 0.12) * Math.abs(Math.cos(ry)) + (depth / 2 + 0.22) * Math.abs(Math.sin(ry));
+  const halfZ = (width / 2 + 0.12) * Math.abs(Math.sin(ry)) + (depth / 2 + 0.22) * Math.abs(Math.cos(ry));
+  ctx.world.box(x - halfX, x + halfX, z - halfZ, z + halfZ, yBase + 0.2, yBase + 1.4, "jhula seat");
   return g;
 }
 
@@ -480,7 +583,7 @@ function buildGarden(ctx: Ctx) {
     [-3.4, 7.36],
   ] as [number, number][]) lowBox(ctx, 0.62, 0.03, 0.46, M.stone, px, 0.016, pz, 0.36);
   // layered flower beds
-  flowerBed(ctx, PX0 + 0.45, PX0 + 1.25, sz(57), sz(86), PALETTES.rose, 11, 17, 0.6);
+  flowerBed(ctx, PX0 + 0.62, PX0 + 1.42, sz(57), sz(86), PALETTES.rose, 11, 17, 0.6);
   flowerBed(ctx, PX0 + 1.25, sx(28) - 0.5, sz(86), sz(89.4), PALETTES.marigold, 12, 20, 0.48);
   flowerBed(ctx, sx(3.4), sx(9.4), sz(60.5), sz(65.5), PALETTES.rose, 13, 20, 0.58);
   flowerBed(ctx, sx(3.0), sx(8.2), sz(76.4), sz(80.6), PALETTES.lavender, 14, 17, 0.44);
@@ -493,9 +596,47 @@ function buildGarden(ctx: Ctx) {
     ball(ctx.root, 0.2, M.hedge, sx(27) - 0.25, 0.15, hz0, { sx: 1.1, sy: 0.58, sz: 0.95, seg: 10 });
     if (i % 2 === 0) ball(ctx.root, 0.2, M.hedge, sx(35) + 0.05, 0.15, hz0, { sx: 1.0, sy: 0.56, sz: 0.95, seg: 10 });
   }
-  // garden jhula at the plan's 9'–17' x 68'–73' bay
-  // faces the front of the plot, square to the house
-  jhula(ctx, sx(13), sz(70.5), 0.0, 0, 1.8, 0.86, true, true);
+  // Garden jhula: centred in the west garden, between the rose bed and the car court,
+  // on its own round stone apron, turned to face the cars in the carport.
+  const gjx = -5.1;
+  const gjz = 8.1;
+  jhula(ctx, gjx, gjz, 0.0, Math.PI / 2, 2.2, 0.92, true, true);
+  const apron = mesh(ctx.root, new THREE.CylinderGeometry(2.35, 2.42, 0.055, 44), M.stone, gjx, 0.03, gjz, { cast: false });
+  apron.receiveShadow = true;
+  // Two teak benches sit in a gentle arc behind the swing (west side after its 180°
+  // turn), angled inward so both face the seat while the central approach stays open.
+  for (const side of [-1, 1]) {
+    const angle = 0.62;
+    const radius = 2.72;
+    const bx = gjx - Math.cos(angle) * radius;
+    const bz = gjz + side * Math.sin(angle) * radius;
+    const ry = Math.atan2(-(gjx - bx), -(gjz - bz));
+    const bg = group(ctx.root, bx, 0.03, bz, ry, "garden bench");
+    rbox(bg, 1.3, 0.09, 0.44, M.teak, 0, 0.44, 0, 0.03, { cast: true });
+    rbox(bg, 1.3, 0.38, 0.07, M.teak, 0, 0.68, 0.2, 0.03, { rx: -0.14, cast: false });
+    for (const s of [-1, 1]) box(bg, 0.07, 0.4, 0.4, M.stoneDark, s * 0.5, 0.21, 0, { cast: true });
+    ctx.world.boxFromObject(bg, 0, "garden bench");
+  }
+  // stepping stones from the drive kerb to the swing and on to the house
+  for (const [px, pz] of [
+    [gjx - 0.1, gjz - 3.4],
+    [gjx - 0.2, gjz - 4.2],
+    [gjx - 0.3, gjz - 5.0],
+    [gjx - 0.4, gjz - 5.8],
+    [-1.6, 10.6],
+    [-0.9, 10.9],
+    [-0.2, 11.1],
+  ] as [number, number][]) lowBox(ctx, 0.66, 0.03, 0.5, M.stone, px, 0.016, pz, 0.02);
+  // clipped hedge corners around the swing, with rose clusters
+  for (const [bx, bz] of [
+    [gjx - 2.5, gjz - 2.6],
+    [gjx - 2.5, gjz + 2.6],
+    [gjx + 2.3, gjz - 2.7],
+    [gjx + 2.3, gjz + 2.7],
+  ] as [number, number][]) {
+    ball(ctx.root, 0.34, M.hedge, bx, 0.24, bz, { sx: 1.15, sy: 0.8, sz: 0.95, seg: 12, cast: true });
+    ctx.world.box(bx - 0.38, bx + 0.38, bz - 0.32, bz + 0.32, 0, 0.55, "garden hedge");
+  }
   // moon-garden sculptural basin & stone bench (adds a garden focal point)
   const basin = group(ctx.root, sx(21.5), 0.0, sz(72));
   cyl(basin, 0.72, 0.78, 0.42, M.stone, 0, 0.21, 0, { seg: 34 });
@@ -624,9 +765,9 @@ function buildEnclosure(ctx: Ctx) {
   addDoorLeaf(ctx, new THREE.Vector3(carGap1, 0.04, gz), carLeafW, 2.15, -1, 0, -1, M.fluted, { range: 2.7, thick: 0.08, knob: false, trigger: carMid, away: true });
 
   // Brushed-brass gate signage plaques mounted cleanly on the outer face of the stone piers
-  addDoorPlaque(ctx, "G1 · Main Gate", (sx(26) + sx(28)) / 2, 1.85, PZ1 + 0.02, 0, 0.56, 0.14);
-  addDoorPlaque(ctx, "G2 · Car Gate", (sx(34) + sx(36)) / 2, 1.85, PZ1 + 0.02, 0, 0.56, 0.14);
-  addDoorPlaque(ctx, "Aurelia · Parking", (sx(57.5) + sx(59.5)) / 2, 1.85, PZ1 + 0.02, 0, 0.58, 0.14);
+  addDoorPlaque(ctx, "G1 · Main Gate", (sx(26) + sx(28)) / 2, 2.16, PZ1 + 0.02, 0, 0.56, 0.14);
+  addDoorPlaque(ctx, "G2 · Car Gate", (sx(34) + sx(36)) / 2, 2.16, PZ1 + 0.02, 0, 0.56, 0.14);
+  addDoorPlaque(ctx, "Diku · Parking", (sx(57.5) + sx(59.5)) / 2, 2.16, PZ1 + 0.02, 0, 0.58, 0.14);
   void G;
 }
 
@@ -649,8 +790,13 @@ function buildDriveway(ctx: Ctx) {
   // entry apron, parking court AND full-width paved vehicle drive straight out through big car gate G2!
   plane(ctx, G.paving, sx(36) - 0.1, sx(58), sz(56), sz(84), 0.028);
   plane(ctx, G.pavers, pathX1 + 0.05, sx(36) - 0.05, sz(56) + 0.2, sz(84) - 0.1, 0.032);
-  // Smooth paver vehicle apron connecting parking bays straight through G2 to the society road
-  plane(ctx, G.paving, sx(36), sx(57.5), sz(84) - 0.1, ROAD0 + 0.05, 0.028);
+  // Smooth paver vehicle apron: parking court -> boundary line, then a low crossing apron
+  // laid over the footpath and dropped kerb so cars can drive straight in from the avenue.
+  plane(ctx, G.paving, sx(36), sx(57.5), sz(84) - 0.1, PZ1, 0.028);
+  plane(ctx, G.paving, sx(36), sx(57.5), PZ1 - 0.02, ROAD0 + 0.05, 0.052);
+  // G1 pedestrian gate: flush threshold paving from the gate leaves to the dropped kerb.
+  plane(ctx, G.paving, gapLeft(), gapRight(), sz(88) + 0.05, PZ1, 0.03);
+  plane(ctx, G.paving, gapLeft(), gapRight(), PZ1 - 0.02, ROAD0 + 0.05, 0.052);
   for (let i = 0; i < 4; i++) {
     lowBox(ctx, sx(57.5) - sx(36) - 0.4, 0.012, 0.035, M.brass, (sx(36) + sx(57.5)) / 2, 0.032, sz(85.2) + i * 1.15);
   }
@@ -676,7 +822,7 @@ function buildCarport(ctx: Ctx) {
   const M = ctx.mats;
   const y = 0.035;
   // cars – offset from the bay lines and clear of the canopy posts
-  buildSportsCar(ctx, 3.08, 6.75, Math.PI / 2);
+  buildSportsCar(ctx, 3.02, 6.75, Math.PI / 2);
   buildFamilyCar(ctx, 5.55, 6.75, Math.PI / 2);
   buildSportsBike(ctx, 7.62, 7.05, Math.PI / 2);
   // slatted teak canopy over the eastern half of the court
@@ -774,13 +920,24 @@ function buildTerrace(ctx: Ctx) {
   tubeLocal(ctx.root, [tx + 0.66, F2 + 1.4, tz], [tx + 0.66, F2 + 1.05, tz], 0.035, M.steel);
   tubeLocal(ctx.root, [tx + 0.66, F2 + 1.05, tz], [hx(38), F2 + 0.08, tz - 0.4], 0.028, M.steel);
   ctx.world.box(tx - 0.72, tx + 0.72, tz - 0.72, tz + 0.72, F2, F2 + 2.8, "water tank");
-  // terrace jhula, plan bay x = 3'–12', y = 30'-6"–35'-6"
-  jhula(ctx, hx(8.5), hz(33), F2 + 0.02, 0.0, 2.7, 0.8, true, false, false);
+  // Terrace jhula: centred in the west half of the roof, facing the stairwell door,
+  // on a teak deck with a 1.4 m walkway around it and a clear 1.5 m behind.
+  const jhX = hx(8.5);
+  const jhZ = hz(30.2);
+  jhula(ctx, jhX, jhZ, F2 + 0.02, Math.PI, 2.7, 0.8, true, false, false);
+  box(ctx.root, 5.9, 0.06, 5.6, M.charcoal, jhX, F2 + 0.012, jhZ, { cast: false });
+  for (let i = 0; i < 21; i++) box(ctx.root, 0.26, 0.05, 5.5, M.teak, jhX - 2.6 + i * 0.26, F2 + 0.042, jhZ, { cast: false });
+  for (const s of [-1, 1]) box(ctx.root, 5.9, 0.09, 0.08, M.stoneDark, jhX, F2 + 0.03, jhZ + s * 2.82, { cast: false });
+  // a low teak step at the north edge of the deck, aligned with the rotated swing approach
+  box(ctx.root, 2.4, 0.09, 0.34, M.teak, jhX, F2 + 0.045, jhZ - 2.98, { cast: true });
+  // a brass lantern on the deck corner
+  cyl(ctx.root, 0.09, 0.11, 0.3, M.brassDark, jhX - 2.6, F2 + 0.22, jhZ - 2.5, { seg: 14, cast: true });
+  cyl(ctx.root, 0.07, 0.07, 0.2, materialCache.bulb, jhX - 2.6, F2 + 0.22, jhZ - 2.5, { seg: 14, cast: false, receive: false });
   // soft lawn under and around the long jhula, edged in dark stone
   const lawnX0 = hx(1.2);
   const lawnX1 = hx(16.6);
-  const lawnZ0 = hz(26.6);
-  const lawnZ1 = hz(41.2);
+  const lawnZ0 = hz(24.0);
+  const lawnZ1 = hz(38.0);
   box(ctx.root, lawnX1 - lawnX0 + 0.16, 0.035, lawnZ1 - lawnZ0 + 0.16, M.stoneDark, (lawnX0 + lawnX1) / 2, F2 + 0.03, (lawnZ0 + lawnZ1) / 2, { cast: false });
   plane(ctx, groundMats().lawn, lawnX0, lawnX1, lawnZ0, lawnZ1, F2 + 0.052);
   // flower pots along the parapet and around the jhula
@@ -798,10 +955,9 @@ function buildTerrace(ctx: Ctx) {
   for (const [px, pz, sc, style] of pots) {
     if (sc > 0) pottedPlant(ctx, ctx.root, px, F2 + 0.02, pz, sc, style === 2 ? M.terracotta : M.stone, style);
   }
-  // two copper planters with climbing roses on the mumty's outer corners
+  // Keep the east corner free for the path to the listening lounge.
   for (const [px, pz] of [
     [hx(18) - 0.35, hz(24) - 0.3],
-    [hx(26) + 0.35, hz(36) + 0.32],
   ] as [number, number][]) {
     cyl(ctx.root, 0.26, 0.2, 0.55, M.brassDark, px, F2 + 0.3, pz, { seg: 22, cast: true });
     for (let k = 0; k < 7; k++) ball(ctx.root, 0.15, k % 2 ? M.leaf : M.leafLight, px + Math.cos(k * 1.7) * 0.16, F2 + 0.66 + k * 0.14, pz + Math.sin(k * 1.7) * 0.16, { sy: 0.75, seg: 9, cast: false });
@@ -810,6 +966,77 @@ function buildTerrace(ctx: Ctx) {
   }
   // ambient warm string lights along the jhula pergola already built inside jhula()
   pointLight(ctx.root, 0xffc991, 5.5, 6.0, hx(8.0), F2 + 2.3, hz(35.0), 2);
+  /* ------------------------------------------------------------------ */
+  /*  Terrace beauty pass — a pergola over the jhula, planter walls,     */
+  /*  floor lights and a low water feature.   */
+  /* ------------------------------------------------------------------ */
+  const jx = hx(8.5);
+  const jz = hz(30.2);
+  // pergola over the jhula: four posts, twin beams, slats and two hanging lanterns
+  const pergX0 = jx - 2.05;
+  const pergX1 = jx + 2.05;
+  const pergZ0 = jz - 1.45;
+  const pergZ1 = jz + 1.45;
+  const pergH = 3.18;
+  for (const px of [pergX0, pergX1]) for (const pz of [pergZ0, pergZ1]) {
+    box(ctx.root, 0.14, pergH, 0.14, M.teak, px, y + pergH / 2, pz, { cast: true });
+    box(ctx.root, 0.26, 0.1, 0.26, M.stoneDark, px, y + 0.05, pz, { cast: false });
+    ctx.world.box(px - 0.12, px + 0.12, pz - 0.12, pz + 0.12, F2, F2 + pergH, "terrace pergola post");
+  }
+  for (const pz of [pergZ0, pergZ1]) box(ctx.root, pergX1 - pergX0 + 0.5, 0.14, 0.16, M.teak, jx, y + pergH, pz, { cast: true });
+  for (const px of [pergX0, jx, pergX1]) box(ctx.root, 0.12, 0.16, pergZ1 - pergZ0 + 0.4, M.teak, px, y + pergH + 0.08, jz, { cast: true });
+  for (let i = 0; i < 13; i++) {
+    box(ctx.root, 0.055, 0.07, pergZ1 - pergZ0 + 0.55, M.teak, pergX0 + 0.14 + i * 0.3, y + pergH + 0.2, jz, { cast: true });
+  }
+  for (const lx of [pergX0 + 0.45, pergX1 - 0.45]) {
+    cyl(ctx.root, 0.012, 0.012, 0.3, M.brassDark, lx, y + pergH + 0.1, pergZ0 + 0.2, { seg: 8, cast: false });
+    cyl(ctx.root, 0.075, 0.1, 0.2, M.brassDark, lx, y + pergH - 0.02, pergZ0 + 0.2, { seg: 14, cast: false });
+    cyl(ctx.root, 0.06, 0.06, 0.14, materialCache.bulb, lx, y + pergH - 0.02, pergZ0 + 0.2, { seg: 14, cast: false, receive: false });
+  }
+  // planter walls: stone planters with layered planting on both sides of the lounge
+  for (const [px, pz, w, d] of [
+    [hx(1.6), hz(35.9), 3.1, 0.62],
+    [hx(15.0), hz(35.9), 3.1, 0.62],
+    [hx(1.3), hz(30.2), 0.62, 4.2],
+    [hx(15.7), hz(30.2), 0.62, 4.2],
+  ] as [number, number, number, number][]) {
+    box(ctx.root, w, 0.5, d, M.stone, px, y + 0.25, pz, { cast: true });
+    box(ctx.root, w - 0.12, 0.06, d - 0.12, M.soil, px, y + 0.47, pz, { cast: false });
+    const rnd = makeRng(Math.round(px * 71) + 17);
+    const leaves = Math.max(8, Math.round(w * 5));
+    for (let i = 0; i < leaves; i++) {
+      const bx = px + (rnd() - 0.5) * (w - 0.3);
+      const bz = pz + (rnd() - 0.5) * (d - 0.22);
+      const bh = 0.34 + rnd() * 0.42;
+      ball(ctx.root, 0.15 + rnd() * 0.1, i % 2 ? M.leaf : M.leafLight, bx, y + 0.6 + bh * 0.5, bz, { sy: 1.25, seg: 9, cast: true });
+      if (i % 3 === 0) {
+        for (let k = 0; k < 3; k++) ball(ctx.root, 0.035, i % 2 ? M.petalRose : M.petalWhite, bx + (rnd() - 0.5) * 0.16, y + 0.78 + rnd() * 0.22, bz + (rnd() - 0.5) * 0.16, { seg: 7, cast: false });
+      }
+    }
+    ctx.world.box(px - w / 2, px + w / 2, pz - d / 2, pz + d / 2, F2, F2 + 0.7, "terrace planter wall");
+  }
+  // floor-level warm LED strip along the lounge and the jhula deck edges
+  for (const [fx, fz, w, d] of [
+    [4.05, 1.05, 3.4, 0.03],
+    [jx, jz - 2.36, 4.4, 0.03],
+    [jx, jz + 2.36, 4.4, 0.03],
+  ] as [number, number, number, number][]) {
+    box(ctx.root, w, 0.02, d, M.charcoal, fx, y + 0.01, fz, { cast: false });
+    box(ctx.root, w - 0.1, 0.012, 0.018, materialCache.ledWarm, fx, y + 0.026, fz, { cast: false, receive: false });
+  }
+  // low water feature in the north-west corner of the terrace
+  const wx = hx(2.6);
+  const wz = hz(9.6);
+  box(ctx.root, 2.6, 0.5, 1.3, M.stone, wx, y + 0.25, wz, { cast: true });
+  box(ctx.root, 2.3, 0.06, 1.0, M.stoneDark, wx, y + 0.49, wz, { cast: false });
+  const pond = planeMesh(ctx.root, 2.2, 0.9, M.water, wx, y + 0.51, wz, -Math.PI / 2);
+  pond.name = "terrace reflecting pool";
+  // three stacked slate spill stones
+  for (let i = 0; i < 3; i++) {
+    const sz = wz - 0.42 + i * 0.4;
+    cyl(ctx.root, 0.34 - i * 0.05, 0.4 - i * 0.05, 0.12, M.basalt, wx - 0.8, y + 0.56 + i * 0.1, sz, { seg: 16, cast: true });
+  }
+  ctx.world.box(wx - 1.4, wx + 1.4, wz - 0.75, wz + 0.75, F2, F2 + 0.55, "terrace pool");
   // rain-water downpipes at the two front corners (outside facade, read from the garden)
   for (const px of [hx(0) - 0.19, hx(40) + 0.19]) {
     cyl(ctx.root, 0.055, 0.055, 9.85, M.stoneDark, px, 4.95, hz(0) + 0.2, { seg: 12, cast: false });
@@ -918,11 +1145,11 @@ function parkAndClub(ctx: Ctx) {
   const G = groundMats();
   const M = ctx.mats;
   // park lawn across the avenue
-  plane(ctx, G.lawn, -32, 2.5, ROAD1 + 0.7, 45, 0.018);
-  plane(ctx, G.lawnDark, 2.5, 6, ROAD1 + 0.7, 27, 0.019);
+  plane(ctx, G.lawn, -32, 2.5, WALK_S1 + 0.06, 45, 0.018);
+  plane(ctx, G.lawnDark, 2.5, 6, WALK_S1 + 0.06, 27, 0.019);
   // pale gravel promenade winding through the park
   steppingPath(ctx, [
-    [-3, 22.6],
+    [-3, WALK_S1 + 1.0],
     [-7, 24.5],
     [-12, 26.6],
     [-15, 30.5],
@@ -973,7 +1200,7 @@ function parkAndClub(ctx: Ctx) {
   tree(ctx, -27, 25, 1.0, "ashoka", false);
   flowerBed(ctx, -30, -17, 41.5, 43.2, PALETTES.mixed, 22, 14, 0.5);
   flowerBed(ctx, -8.4, -2.8, 43.4, 44.6, PALETTES.marigold, 23, 16, 0.45);
-  flowerBed(ctx, -16.6, -10.6, 22.9, 24.1, PALETTES.rose, 24, 16, 0.5);
+  flowerBed(ctx, -16.6, -10.6, WALK_S1 + 1.95, WALK_S1 + 3.15, PALETTES.rose, 24, 16, 0.5);
   // clubhouse pavilion, set back on the east side with a pool on the avenue edge
   const cbx = 19.5;
   const cbz = 34.0;
@@ -1006,7 +1233,7 @@ function parkAndClub(ctx: Ctx) {
   // swimming pool between club and road
   const pX0 = 7.2;
   const pX1 = 23.2;
-  const pZ0 = ROAD1 + 0.9;
+  const pZ0 = WALK_S1 + 0.55;
   const pZ1 = pZ0 + 3.7;
   box(ctx.root, pX1 - pX0 + 0.7, 0.22, pZ1 - pZ0 + 0.7, M.linenWhite, (pX0 + pX1) / 2, 0.11, (pZ0 + pZ1) / 2, { cast: false });
   const water = plane(ctx, M.water, pX0, pX1, pZ0, pZ1, 0.235);
@@ -1050,348 +1277,6 @@ function canvasText(text: string) {
   return t;
 }
 
-function street(ctx: Ctx) {
-  const G = groundMats();
-  const M = ctx.mats;
-  // the avenue, sidewalks and lane markings
-  plane(ctx, G.asphalt, -56, 56, ROAD0, ROAD1, 0.008);
-  plane(ctx, M.stone, -56, 56, ROAD0 - 0.62, ROAD0, 0.045);
-  plane(ctx, M.stone, -56, 56, ROAD1, ROAD1 + 0.68, 0.045);
-  // Split the north kerb around Gates G1 & G2 so vehicles drive smoothly from road into the house & parking
-  lowBox(ctx, sx(28) + 56, 0.12, 0.14, M.stoneDark, (-56 + sx(28)) / 2, 0.035, ROAD0);
-  lowBox(ctx, 56 - sx(57.5), 0.12, 0.14, M.stoneDark, (sx(57.5) + 56) / 2, 0.035, ROAD0);
-  lowBox(ctx, 112, 0.12, 0.14, M.stoneDark, 0, 0.035, ROAD1);
-  for (let i = 0; i < 25; i++) {
-    lowBox(ctx, 2.4, 0.008, 0.11, G.roadLine, -54 + i * 4.5, 0.012, (ROAD0 + ROAD1) / 2 + 0.15);
-  }
-  for (let i = 0; i < 25; i++) {
-    lowBox(ctx, 1.4, 0.008, 0.1, G.roadLine, -52 + i * 4.5, 0.012, ROAD0 + 0.45);
-    lowBox(ctx, 1.4, 0.008, 0.1, G.roadLine, -52 + i * 4.5, 0.012, ROAD1 - 0.45);
-  }
-  // Crisp full-width zebra crossing at the clubhouse & park crossing
-  const crossMidX = 5.6;
-  for (let i = 0; i < 7; i++) {
-    lowBox(ctx, 2.5, 0.01, 0.44, G.roadLine, crossMidX, 0.014, ROAD0 + 0.85 + i * 0.88);
-  }
-  // White stop bars before both sides of the zebra crossing
-  lowBox(ctx, 0.36, 0.01, 3.15, G.roadLine, crossMidX - 2.35, 0.014, ROAD1 - 1.72);
-  lowBox(ctx, 0.36, 0.01, 3.15, G.roadLine, crossMidX + 2.35, 0.014, ROAD0 + 1.72);
-
-  // Solid edge lines marking both carriageways
-  for (const ez of [ROAD0 + 0.24, ROAD1 - 0.24]) {
-    lowBox(ctx, 112, 0.008, 0.1, G.roadLine, 0, 0.012, ez);
-  }
-
-  // Painted asphalt lane-direction arrows (westbound on north lane, eastbound on south lane)
-  const arrowTex = (dir: 1 | -1) => {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 128;
-    const g = c.getContext("2d")!;
-    g.clearRect(0, 0, 256, 128);
-    g.fillStyle = "rgba(236,230,220,0.92)";
-    g.save();
-    if (dir < 0) {
-      g.translate(256, 0);
-      g.scale(-1, 1);
-    }
-    g.fillRect(28, 48, 128, 32);
-    g.beginPath();
-    g.moveTo(148, 22);
-    g.lineTo(232, 64);
-    g.lineTo(148, 106);
-    g.closePath();
-    g.fill();
-    g.restore();
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  const arrowEastMat = new THREE.MeshBasicMaterial({ map: arrowTex(1), transparent: true, depthWrite: false });
-  const arrowWestMat = new THREE.MeshBasicMaterial({ map: arrowTex(-1), transparent: true, depthWrite: false });
-  for (const ax of [-22, -4, 18, 32]) {
-    planeMesh(ctx.root, 2.3, 1.15, arrowEastMat, ax, 0.018, ROAD1 - 1.75, -Math.PI / 2, 0, 0);
-    planeMesh(ctx.root, 2.3, 1.15, arrowWestMat, ax, 0.018, ROAD0 + 1.75, -Math.PI / 2, 0, 0);
-  }
-
-  // Amber-and-white chevron speed breakers slowing traffic approaching the crossing
-  const bumpAmber = new THREE.MeshStandardMaterial({ color: 0xe6a62e, roughness: 0.72 });
-  for (const bx of [-11.5, 14.5]) {
-    lowBox(ctx, 1.35, 0.065, ROAD1 - ROAD0 - 0.16, M.charcoal, bx, 0.008, (ROAD0 + ROAD1) / 2);
-    for (let s = 0; s < 6; s++) {
-      lowBox(ctx, 0.65, 0.072, 0.36, s % 2 === 0 ? bumpAmber : G.roadLine, bx, 0.01, ROAD0 + 0.6 + s * 1.15);
-    }
-  }
-
-  // Stormwater kerbside drainage grates along both edges
-  for (const gx of [-26, -12, 12, 26]) {
-    for (const gz of [ROAD0 + 0.42, ROAD1 - 0.42]) {
-      lowBox(ctx, 0.52, 0.012, 0.3, M.iron, gx, 0.011, gz);
-      for (let s = 0; s < 4; s++) lowBox(ctx, 0.04, 0.015, 0.24, M.charcoal, gx - 0.16 + s * 0.11, 0.013, gz);
-    }
-  }
-
-  // Subtle glowing reflective road studs (cat's eyes) along the centerline — gleam softly after dark
-  const studAmber = new THREE.MeshBasicMaterial({ color: 0xffc668, toneMapped: false });
-  for (let x = -36; x <= 36; x += 4.5) {
-    lowBox(ctx, 0.12, 0.016, 0.12, M.steel, x, 0.011, (ROAD0 + ROAD1) / 2 + 0.15);
-    lowBox(ctx, 0.06, 0.018, 0.04, studAmber, x, 0.012, (ROAD0 + ROAD1) / 2 + 0.15);
-  }
-
-  // Helper to paint crisp road signage textures
-  const signTex = (w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) => {
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    draw(c.getContext("2d")!, w, h);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  };
-  const makeSignPost = (
-    x: number,
-    z: number,
-    yaw: number,
-    panelW: number,
-    panelH: number,
-    tex: THREE.CanvasTexture,
-    poleH = 2.45,
-    octagonal = false,
-  ) => {
-    const g = group(ctx.root, x, 0.045, z, yaw);
-    cyl(g, 0.09, 0.11, 0.06, M.stoneDark, 0, 0.03, 0, { seg: 12, cast: false });
-    cyl(g, 0.032, 0.036, poleH, M.steel, 0, poleH / 2, 0, { seg: 12, cast: true });
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.12, transparent: true });
-    if (octagonal) {
-      const geo = new THREE.CylinderGeometry(panelW / 2, panelW / 2, 0.025, 8);
-      geo.rotateX(Math.PI / 2);
-      geo.rotateZ(Math.PI / 8);
-      const board = new THREE.Mesh(geo, M.steel);
-      board.position.set(0, poleH, 0.025);
-      g.add(board);
-      planeMesh(g, panelW * 0.96, panelH * 0.96, mat, 0, poleH, 0.042);
-      planeMesh(g, panelW * 0.96, panelH * 0.96, mat, 0, poleH, 0.008, 0, Math.PI);
-    } else {
-      box(g, panelW + 0.03, panelH + 0.03, 0.024, M.steel, 0, poleH, 0.024, { cast: false });
-      planeMesh(g, panelW, panelH, mat, 0, poleH, 0.04);
-      planeMesh(g, panelW, panelH, mat, 0, poleH, 0.008, 0, Math.PI);
-    }
-    ctx.world.box(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0, poleH, "road sign");
-  };
-
-  // 1) STOP octagons at both sides of the zebra crossing
-  const stopTex = signTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = "#b81d24";
-    g.strokeStyle = "#ffffff";
-    g.lineWidth = 14;
-    g.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + Math.PI / 8;
-      const px = w / 2 + Math.cos(a) * 116;
-      const py = h / 2 + Math.sin(a) * 116;
-      if (i === 0) g.moveTo(px, py);
-      else g.lineTo(px, py);
-    }
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.fillStyle = "#ffffff";
-    g.font = "700 66px Manrope, Arial, sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("STOP", w / 2, h / 2 + 2);
-  });
-  makeSignPost(crossMidX - 2.9, ROAD1 + 0.44, -Math.PI / 2, 0.68, 0.68, stopTex, 2.3, true);
-  makeSignPost(crossMidX + 2.9, ROAD0 - 0.44, Math.PI / 2, 0.68, 0.68, stopTex, 2.3, true);
-
-  // 2) Speed Limit 20 km/h circular regulatory signs (both approach directions)
-  const speedTex = signTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = "#ffffff";
-    g.strokeStyle = "#c01f27";
-    g.lineWidth = 28;
-    g.beginPath();
-    g.arc(w / 2, h / 2, 108, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.fillStyle = "#18181a";
-    g.font = "800 108px Manrope, Arial, sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("20", w / 2, h / 2 - 4);
-    g.font = "700 24px Manrope, Arial, sans-serif";
-    g.fillText("KM/H", w / 2, h / 2 + 64);
-  });
-  makeSignPost(-18.5, ROAD1 + 0.46, -Math.PI / 2, 0.6, 0.6, speedTex, 2.35);
-  makeSignPost(19.5, ROAD0 - 0.46, Math.PI / 2, 0.6, 0.6, speedTex, 2.35);
-
-  // 3) Pedestrian Crossing signs beside the zebra stripes
-  const pedTex = signTex(256, 256, (g, w, h) => {
-    g.fillStyle = "#1d4e89";
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = "#ffffff";
-    g.lineWidth = 10;
-    g.strokeRect(10, 10, w - 20, h - 20);
-    g.fillStyle = "#ffffff";
-    g.beginPath();
-    g.moveTo(w / 2, 34);
-    g.lineTo(w - 30, h - 42);
-    g.lineTo(30, h - 42);
-    g.closePath();
-    g.fill();
-    g.fillStyle = "#18181a";
-    for (let i = 0; i < 4; i++) g.fillRect(72 + i * 32, h - 72, 18, 22);
-    g.beginPath();
-    g.arc(w / 2, 110, 14, 0, TAU);
-    g.fill();
-    g.fillRect(w / 2 - 7, 126, 14, 42);
-  });
-  makeSignPost(crossMidX - 0.5, ROAD0 - 0.46, 0, 0.56, 0.56, pedTex, 2.25);
-  makeSignPost(crossMidX + 0.5, ROAD1 + 0.46, Math.PI, 0.56, 0.56, pedTex, 2.25);
-
-  // 4) Speed Breaker warning diamond signs (before the amber rumble bumps)
-  const bumpTex = signTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = "#f2b724";
-    g.strokeStyle = "#1f1d1a";
-    g.lineWidth = 12;
-    g.beginPath();
-    g.moveTo(w / 2, 12);
-    g.lineTo(w - 12, h / 2);
-    g.lineTo(w / 2, h - 12);
-    g.lineTo(12, h / 2);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.fillStyle = "#18181a";
-    g.beginPath();
-    g.moveTo(54, 158);
-    g.quadraticCurveTo(w / 2, 82, w - 54, 158);
-    g.closePath();
-    g.fill();
-    g.fillRect(46, 156, w - 92, 12);
-  });
-  makeSignPost(-15.5, ROAD1 + 0.46, -Math.PI / 2, 0.58, 0.58, bumpTex, 2.2);
-  makeSignPost(17.5, ROAD0 - 0.46, Math.PI / 2, 0.58, 0.58, bumpTex, 2.2);
-
-  // 5) Heritage Estate Street Name Signpost ("AURELIA LANE" + directional finger plates)
-  const streetTex = signTex(512, 128, (g, w, h) => {
-    g.fillStyle = "#1b2620";
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = "#d9bd88";
-    g.lineWidth = 8;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = "#f6ebd4";
-    g.font = "600 44px Georgia, serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("AURELIA LANE", w / 2, h / 2 - 12);
-    g.fillStyle = "#d9bd88";
-    g.font = "600 22px Manrope, Arial, sans-serif";
-    g.fillText("← PARK  ·  CLUBHOUSE →", w / 2, h / 2 + 30);
-  });
-  const sPost = group(ctx.root, -4.6, 0.045, ROAD1 + 0.48, 0);
-  cyl(sPost, 0.1, 0.13, 0.14, M.charcoal, 0, 0.07, 0, { seg: 14 });
-  cyl(sPost, 0.042, 0.048, 2.75, M.charcoal, 0, 1.4, 0, { seg: 14, cast: true });
-  ball(sPost, 0.075, M.brass, 0, 2.82, 0, { seg: 12, cast: false });
-  const sm = new THREE.MeshStandardMaterial({ map: streetTex, roughness: 0.4, metalness: 0.2 });
-  box(sPost, 1.48, 0.39, 0.04, M.brassDark, 0, 2.42, 0, { cast: false });
-  planeMesh(sPost, 1.42, 0.35, sm, 0, 2.42, 0.024);
-  planeMesh(sPost, 1.42, 0.35, sm, 0, 2.42, -0.024, 0, Math.PI);
-  ctx.world.box(-4.72, -4.48, ROAD1 + 0.36, ROAD1 + 0.6, 0, 2.8, "street signpost");
-
-  // 6) "NO PARKING" sign cleanly near the west frontage kerb
-  const noParkTex = signTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = "#1d4e89";
-    g.strokeStyle = "#c01f27";
-    g.lineWidth = 26;
-    g.beginPath();
-    g.arc(w / 2, h / 2, 108, 0, TAU);
-    g.fill();
-    g.stroke();
-    g.fillStyle = "#ffffff";
-    g.font = "800 120px Manrope, Arial, sans-serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("P", w / 2, h / 2 + 4);
-    g.strokeStyle = "#c01f27";
-    g.lineWidth = 22;
-    g.beginPath();
-    g.moveTo(56, 56);
-    g.lineTo(w - 56, h - 56);
-    g.stroke();
-  });
-  makeSignPost(-6.5, ROAD0 - 0.42, 0, 0.52, 0.52, noParkTex, 2.15);
-
-  // 7) Subtle distant estate entrance archway columns flanking the avenue horizons (east & west)
-  for (const ax of [-36, 36]) {
-    for (const az of [ROAD0 - 0.9, ROAD1 + 0.9]) {
-      box(ctx.root, 1.2, 4.6, 1.2, M.exterior, ax, 2.3, az, { cast: false });
-      box(ctx.root, 1.4, 0.25, 1.4, M.stone, ax, 4.65, az, { cast: false });
-      ball(ctx.root, 0.14, materialCache.bulb, ax, 4.92, az, { cast: false, seg: 10 });
-    }
-    box(ctx.root, 0.65, 0.5, ROAD1 - ROAD0 + 2.6, M.exteriorAccent, ax, 4.55, (ROAD0 + ROAD1) / 2, { cast: false });
-  }
-  // street lamps along the avenue, on both sides
-  for (const [lx, lz, dir] of [
-    [-27, ROAD0 - 0.42, 1],
-    [-15, ROAD0 - 0.42, 1],
-    [15, ROAD0 - 0.42, 1],
-    [27, ROAD0 - 0.42, 1],
-    [-20, ROAD1 + 0.42, -1],
-    [-6, ROAD1 + 0.42, -1],
-    [8, ROAD1 + 0.42, -1],
-    [24, ROAD1 + 0.42, -1],
-  ] as [number, number, number][]) {
-    const g = group(ctx.root, lx, 0.05, lz);
-    cyl(g, 0.16, 0.2, 0.45, M.charcoal, 0, 0.22, 0, { seg: 12 });
-    cyl(g, 0.055, 0.075, 5.5, M.charcoal, 0, 2.95, 0, { seg: 12, cast: true });
-    box(g, 0.07, 0.07, 1.25, M.charcoal, 0, 5.62, dir * 0.56, { cast: false });
-    rbox(g, 0.32, 0.11, 0.58, M.charcoal, 0, 5.56, dir * 1.1, 0.03, { cast: false });
-    box(g, 0.24, 0.025, 0.46, materialCache.bulb, 0, 5.49, dir * 1.1, { cast: false, receive: false });
-    ctx.world.box(lx - 0.1, lx + 0.1, lz - 0.1, lz + 0.1, 0, 5.4, "street lamp");
-    void M;
-  }
-  // two selected warm pools of light at the approach
-  // avenue trees, kept off the plot's frontage so the house stays the hero
-  for (const [tx0, tz0, kind, sc] of [
-    [-30, ROAD1 + 0.35, "neem", 1.05],
-    [-22, ROAD1 + 0.35, "ashoka", 1.0],
-    [-9.5, ROAD1 + 0.35, "frangipani", 0.95],
-    [12.5, ROAD1 + 0.35, "neem", 1.05],
-    [27.5, ROAD1 + 0.35, "ashoka", 1.0],
-    [-33, ROAD0 - 0.35, "mango", 1.0],
-    [33, ROAD0 - 0.35, "neem", 1.05],
-  ] as [number, number, string, number][]) {
-    tree(ctx, tx0, tz0, sc, kind as "neem" | "ashoka" | "mango" | "frangipani", false);
-  }
-  // low hedge and boundary wall on the far side of the avenue, closing the horizon
-  for (let i = 0; i < 54; i++) {
-    const hxpos = -54 + i * 2.05;
-    if (hxpos > -3.4 && hxpos < 6) continue;
-    ball(ctx.root, 0.66, M.hedge, hxpos, 0.38, 45.8, { sx: 1.25, sy: 0.72, sz: 1.0, seg: 8, cast: false });
-  }
-  box(ctx.root, 110, 1.25, 0.28, M.exterior, 0, 0.62, 46.2, { cast: false });
-  ctx.world.box(-55, 55, 46.0, 46.4, 0, 1.3, "society wall");
-  // far background massing (cheap silhouettes behind the street and neighbours)
-  for (let i = 0; i < 12; i++) {
-    const bx = -52 + i * 9.6;
-    const bh = 5.5 + ((i * 7) % 5) * 1.5;
-    const bz = -26 - (i % 3) * 3;
-    if (Math.abs(bx) < 10) continue;
-    box(ctx.root, 7.4, bh, 9, i % 3 === 0 ? M.exteriorAccent : M.exterior, bx, bh / 2, bz, { cast: false });
-    box(ctx.root, 7.8, 0.2, 9.4, M.stone, bx, bh + 0.1, bz, { cast: false });
-    for (let w = 0; w < 2; w++) {
-      box(ctx.root, 1.6, 1.2, 0.06, (i + w) % 3 === 0 ? materialCache.bulb : M.glassDark, bx - 1.7 + w * 3.4, bh - 1.5, bz + 4.53, { cast: false, receive: false });
-    }
-  }
-  // ground base under everything so no horizon gap is ever visible from FPV
-  plane(ctx, G.earth, -64, 64, -40, 70, -0.02);
-}
-
 /* ------------------------------------------------------------------ */
 /*  Public entry point                                                 */
 /* ------------------------------------------------------------------ */
@@ -1406,7 +1291,41 @@ export function buildSite(ctx: Ctx) {
   buildDriveway(ctx);
   buildCarport(ctx);
   buildTerrace(ctx);
-  street(ctx);
+  buildAvenue(ctx);
+
+  // Ground base under the whole district so the horizon never shows a seam.
+  plane(ctx, G.earth, -64, 64, -40, 70, -0.02);
+  // Avenue trees sit on the park verge and beside the neighbouring frontages — never on a footpath.
+  for (const [tx0, tz0, kind, sc] of [
+    [-29, WALK_S1 + 1.25, "neem", 1.05],
+    [-16, WALK_S1 + 1.2, "ashoka", 0.98],
+    [31, WALK_S1 + 1.15, "frangipani", 0.96],
+    [36.5, WALK_S1 + 1.05, "neem", 1.08],
+    [-30, PZ1 - 1.1, "mango", 0.98],
+    [30, PZ1 - 1.1, "neem", 1.02],
+  ] as [number, number, string, number][]) {
+    tree(ctx, tx0, tz0, sc, kind as "neem" | "ashoka" | "mango" | "frangipani", false);
+  }
+  // Low hedge and society wall closing the park horizon.
+  for (let i = 0; i < 54; i++) {
+    const hxp = -54 + i * 2.05;
+    if (hxp > -3.4 && hxp < 6) continue;
+    ball(ctx.root, 0.66, M.hedge, hxp, 0.38, 45.8, { sx: 1.25, sy: 0.72, sz: 1.0, seg: 8, cast: false });
+  }
+  box(ctx.root, 110, 1.25, 0.28, M.exterior, 0, 0.62, 46.2, { cast: false });
+  ctx.world.box(-55, 55, 46.0, 46.4, 0, 1.3, "society wall");
+  // Cheap far-distance massing behind the neighbouring plots.
+  for (let i = 0; i < 12; i++) {
+    const bx = -52 + i * 9.6;
+    const bh = 5.5 + ((i * 7) % 5) * 1.5;
+    const bz = -26 - (i % 3) * 3;
+    if (Math.abs(bx) < 10) continue;
+    box(ctx.root, 7.4, bh, 9, i % 3 === 0 ? M.exteriorAccent : M.exterior, bx, bh / 2, bz, { cast: false });
+    box(ctx.root, 7.8, 0.2, 9.4, M.stone, bx, bh + 0.1, bz, { cast: false });
+    for (let w = 0; w < 2; w++) {
+      box(ctx.root, 1.6, 1.2, 0.06, (i + w) % 3 === 0 ? materialCache.bulb : M.glassDark, bx - 1.7 + w * 3.4, bh - 1.5, bz + 4.53, { cast: false, receive: false });
+    }
+  }
 
   // the society around us
   neighbourVilla(ctx, -22, 9.5, PZ1, M.exterior, M.exteriorAccent, 2, 201);
@@ -1418,13 +1337,16 @@ export function buildSite(ctx: Ctx) {
   // The loose stone block that used to sit in the gateway is gone; the address
   // now lives on the pier itself, where nothing can walk into it.
   const plaqueX = (sx(26) + sx(28)) / 2;
-  const plaqueZ = PZ1 + 0.128;
-  box(ctx.root, 0.56, 0.74, 0.05, M.stoneDark, plaqueX, 1.34, plaqueZ, { cast: false });
-  box(ctx.root, 0.5, 0.68, 0.02, M.brassDark, plaqueX, 1.34, plaqueZ + 0.032, { cast: false });
-  planeMesh(ctx.root, 0.44, 0.6, gatePlaqueMaterial(), plaqueX, 1.34, plaqueZ + 0.045);
-  cyl(ctx.root, 0.016, 0.016, 0.16, M.brassDark, plaqueX, 1.82, plaqueZ + 0.06, { rx: Math.PI / 2, seg: 10, cast: false });
-  box(ctx.root, 0.3, 0.035, 0.1, M.brassDark, plaqueX, 1.8, plaqueZ + 0.13, { cast: false });
-  box(ctx.root, 0.26, 0.01, 0.06, materialCache.ledWarm, plaqueX, 1.778, plaqueZ + 0.13, { cast: false, receive: false });
+  // Everything is fixed to the pier face (z = PZ1), stacked with clear gaps:
+  // name plate 0.97–1.71 m · picture light 1.86–1.92 m · gate label 2.09–2.23 m.
+  box(ctx.root, 0.56, 0.74, 0.05, M.stoneDark, plaqueX, 1.34, PZ1 + 0.026, { cast: false });
+  box(ctx.root, 0.5, 0.68, 0.02, M.brassDark, plaqueX, 1.34, PZ1 + 0.06, { cast: false });
+  planeMesh(ctx.root, 0.44, 0.6, gatePlaqueMaterial(), plaqueX, 1.34, PZ1 + 0.072);
+  // brass picture light: wall rose, arm and a slim shade washing down over the plate
+  cyl(ctx.root, 0.034, 0.034, 0.016, M.brassDark, plaqueX, 1.9, PZ1 + 0.008, { rx: Math.PI / 2, seg: 14, cast: false });
+  cyl(ctx.root, 0.011, 0.011, 0.16, M.brassDark, plaqueX, 1.9, PZ1 + 0.08, { rx: Math.PI / 2, seg: 10, cast: false });
+  box(ctx.root, 0.34, 0.036, 0.085, M.brassDark, plaqueX, 1.888, PZ1 + 0.175, { cast: false });
+  box(ctx.root, 0.3, 0.01, 0.055, materialCache.ledWarm, plaqueX, 1.866, PZ1 + 0.175, { cast: false, receive: false });
   // a pair of clipped pots flanking the gateway, clear of the opening
   for (const px of [sx(25.1), sx(36.9)]) {
     cyl(ctx.root, 0.24, 0.19, 0.44, M.stoneDark, px, 0.22, PZ1 - 0.5, { seg: 20 });
@@ -1434,6 +1356,8 @@ export function buildSite(ctx: Ctx) {
   // site-level subtle cool fill from the sky reflected in the paving (no shadows, cheap)
   // warm evening glow over the lawn and jhula
   pointLight(ctx.root, 0xffd9a8, 7.5, 11, -4.2, 2.8, 8.6, 2);
+  pointLight(ctx.root, 0xffd2a0, 6.0, 8.0, -5.1, 2.6, 8.1, 2);
+  pointLight(ctx.root, 0xffd2a0, 6.0, 7.5, -5.15, 2.5, 7.7, 2);
   void PZ0;
   void GX;
   void GY;

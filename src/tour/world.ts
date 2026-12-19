@@ -1,13 +1,16 @@
 import * as THREE from "three";
 import { CollisionWorld } from "./core";
-import type { Ctx, SoundHooks } from "./context";
+import type { Ctx, SoundHooks, SwingRide, TelescopeRig } from "./context";
 import { clamp, createMaterials, damp, textures } from "./lib";
 import { buildShell } from "./shell";
 import { buildGroundFloor } from "./roomsGround";
 import { buildFirstFloor } from "./roomsUpper";
 import { buildSite } from "./site";
 import { buildLuxury } from "./luxury";
+import { buildNightSky, type NightSky } from "./nightSky";
+import { buildWeather, type Weather } from "./weather";
 import { buildGardenBirds } from "./birds";
+import { buildStreetLife } from "./life";
 
 export type DayMode = "day" | "afternoon" | "night";
 
@@ -43,42 +46,44 @@ interface Preset {
 
 const PRESETS: Record<DayMode, Preset> = {
   day: {
-    key: 0xfff3dd,
-    keyIntensity: 3.5,
-    keyPos: [-14, 34, 16],
+    // Sunrise: a big low sun in the east-south-east, long shadows and fresh air.
+    key: 0xffd9a8,
+    keyIntensity: 3.35,
+    keyPos: [24, 6.5, 11],
     hemiSky: 0xbcd8f5,
-    hemiGround: 0x9c937e,
-    hemiIntensity: 1.05,
+    hemiGround: 0x8d7b65,
+    hemiIntensity: 0.95,
     rim: 0xcfe2ff,
     rimIntensity: 0.34,
-    bounce: 0xfff0d8,
-    bounceIntensity: 0.24,
-    fog: 0xd8e6f0,
-    fogNear: 74,
-    fogFar: 185,
-    exposure: 1.0,
-    env: 0.95,
-    lamps: 0.5,
-    sign: 0.12,
+    bounce: 0xffe4bd,
+    bounceIntensity: 0.26,
+    fog: 0xdfe3d3,
+    fogNear: 70,
+    fogFar: 178,
+    exposure: 1.02,
+    env: 0.88,
+    lamps: 0.55,
+    sign: 0.18,
   },
   afternoon: {
-    key: 0xffd2a2,
-    keyIntensity: 3.05,
-    keyPos: [-17.5, 25.5, 20.5],
-    hemiSky: 0xc7daf0,
-    hemiGround: 0x8d7b65,
-    hemiIntensity: 0.78,
-    rim: 0xbcd4f0,
-    rimIntensity: 0.32,
-    bounce: 0xffdcb8,
-    bounceIntensity: 0.2,
-    fog: 0xd9cdbd,
-    fogNear: 62,
-    fogFar: 150,
-    exposure: 1.06,
-    env: 0.72,
-    lamps: 0.85,
-    sign: 0.4,
+    // Golden hour: a big low sun setting west-north-west, warm haze everywhere.
+    key: 0xff9a4d,
+    keyIntensity: 3.3,
+    keyPos: [-25, 5.5, -8],
+    hemiSky: 0x9db4d8,
+    hemiGround: 0x7a6248,
+    hemiIntensity: 0.62,
+    rim: 0x8fb0e8,
+    rimIntensity: 0.28,
+    bounce: 0xffc98f,
+    bounceIntensity: 0.22,
+    fog: 0xe8b98a,
+    fogNear: 48,
+    fogFar: 138,
+    exposure: 1.12,
+    env: 0.62,
+    lamps: 0.9,
+    sign: 0.45,
   },
   night: {
     key: 0xa8c6ff,
@@ -105,8 +110,18 @@ export interface BuiltWorld {
   scene: THREE.Scene;
   ctx: Ctx;
   world: CollisionWorld;
+  swings: SwingRide[];
+  telescopes: TelescopeRig[];
   update(t: number, dt: number, px: number, py: number, pz: number): void;
   setQuality(high: boolean): void;
+  setRain(on: boolean): void;
+  getRain(): boolean;
+  setSnow(on: boolean): void;
+  getSnow(): boolean;
+  /** Settled-snow interaction: depth, tracks, snowballs and snowmen. */
+  snow: Pick<Weather, "snowDepth" | "snowAt" | "setOnFoot" | "throwSnowball" | "buildSnowman">;
+  /** Moon and planets, for the telescope. */
+  sky: NightSky;
   setTimeOfDay(mode: DayMode): void;
   getTimeOfDay(): DayMode;
   setAdjust(a: Partial<Adjust>): void;
@@ -128,9 +143,11 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
     world: new CollisionWorld(),
     mats: createMaterials(),
     anim: [],
+    swings: [],
+    telescopes: [],
     root: new THREE.Group(),
   };
-  ctx.root.name = "Aurelia – the courtyard house";
+  ctx.root.name = "Diku – the courtyard house";
   scene.add(ctx.root);
 
   /* ---------------------------- sky & environment ---------------------------- */
@@ -159,6 +176,9 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   };
   let mode: DayMode = "afternoon";
   ctx.isNight = () => mode === "night";
+
+  const sky = buildNightSky(ctx, new THREE.Vector3(...PRESETS.night.keyPos));
+  const weather = buildWeather(ctx, renderer);
   const base = mkDome(skies[mode], 320, -20);
   const fade = mkDome(skies[mode], 316, -19);
   fade.mat.opacity = 0;
@@ -172,6 +192,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   buildSite(ctx);
   buildLuxury(ctx);
   buildGardenBirds(ctx);
+  buildStreetLife(ctx);
 
   /* -------------------------------- light rig -------------------------------- */
   const hemi = new THREE.HemisphereLight(0xc7daf0, 0x8d7b65, 0.78);
@@ -203,12 +224,12 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   scene.add(bounce);
 
   // Every practical light and emissive sign in the model, with its authored value.
-  const lamps: { light: THREE.PointLight; base: number }[] = [];
+  const lamps: { light: THREE.PointLight; base: number; position: THREE.Vector3; score: number }[] = [];
   const signs: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
   scene.traverse((o) => {
     if ((o as THREE.PointLight).isPointLight) {
       const l = o as THREE.PointLight;
-      lamps.push({ light: l, base: l.intensity });
+      lamps.push({ light: l, base: l.intensity, position: l.getWorldPosition(new THREE.Vector3()), score: 0 });
     }
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -249,11 +270,13 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
     bounce.color.copy(curBounce);
     bounce.intensity = cur.bounceIntensity;
     const fog = scene.fog as THREE.Fog;
+    const wet = weather.getRain();
     fog.color.copy(curFog);
-    // haze 0 = crystal clear, 2 = heavy
-    fog.near = cur.fogNear / Math.max(0.35, adjust.haze);
-    fog.far = cur.fogFar / Math.max(0.35, adjust.haze);
-    renderer.toneMappingExposure = cur.exposure * adjust.exposure;
+    // haze 0 = crystal clear, 2 = heavy; rain also tightens visibility and dims the key.
+    fog.near = (cur.fogNear / Math.max(0.35, adjust.haze)) * (wet ? 0.72 : 1);
+    fog.far = (cur.fogFar / Math.max(0.35, adjust.haze)) * (wet ? 0.68 : 1);
+    key.intensity *= wet ? 0.78 : 1;
+    renderer.toneMappingExposure = cur.exposure * adjust.exposure * (wet ? 0.94 : 1);
     scene.environmentIntensity = cur.env;
     const lampScale = cur.lamps * adjust.lamps;
     for (const l of lamps) l.light.intensity = l.base * lampScale;
@@ -276,8 +299,24 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   };
 
   const anim = ctx.anim;
+  let lightClock = 1;
+  const eye = new THREE.Vector3();
   const update = (t: number, dt: number, px: number, py: number, pz: number) => {
     for (let i = 0; i < anim.length; i++) anim[i].update(t, dt, px, py, pz);
+
+    // Fixtures keep their luminous surfaces; only nearby lamps need fragment-lighting slots.
+    lightClock += dt;
+    if (lightClock >= 0.16) {
+      lightClock = 0;
+      if (px > 1e5) eye.set(3, 2.72, 14.94);
+      else eye.set(px, py + 1.35, pz);
+      for (const l of lamps) {
+        const d2 = eye.distanceToSquared(l.position);
+        l.score = l.base * Math.max(0.002, 1 - d2 / ((l.light.distance + 4) ** 2)) / (1 + d2);
+      }
+      lamps.sort((a, b) => b.score - a.score);
+      lamps.forEach((l, i) => { l.light.visible = i < 8; });
+    }
 
     const p = PRESETS[mode];
     const k = 3.2;
@@ -320,7 +359,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
 
   const setQuality = (high: boolean) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.7 : 1.2));
-    key.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
+    key.shadow.mapSize.set(high ? 4096 : 1024, high ? 4096 : 1024);
     if (key.shadow.map) {
       key.shadow.map.dispose();
       (key.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null;
@@ -332,8 +371,22 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
     scene,
     ctx,
     world: ctx.world,
+    swings: ctx.swings,
+    telescopes: ctx.telescopes,
     update,
     setQuality,
+    setRain: (on) => {
+      weather.setRain(on);
+      apply();
+    },
+    getRain: weather.getRain,
+    setSnow: (on) => {
+      weather.setSnow(on);
+      apply();
+    },
+    getSnow: weather.getSnow,
+    snow: weather,
+    sky,
     setTimeOfDay,
     getTimeOfDay: () => mode,
     setAdjust: (a) => {

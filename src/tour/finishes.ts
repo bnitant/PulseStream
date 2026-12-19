@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Ctx } from "./context";
 import { box, cyl, group, materialCache, mesh, planeMesh, textures } from "./lib";
+import { realTex } from "./realtex";
 
 let cache: Map<string, THREE.MeshStandardMaterial> | null = null;
 
@@ -8,23 +9,59 @@ export function floorMat(key: string): THREE.MeshStandardMaterial {
   if (!cache) cache = new Map();
   const hit = cache.get(key);
   if (hit) return hit;
-  const defs: Record<string, [THREE.Texture, number]> = {
-    oakWarm: [textures.oak([2.4, 2.4], "#ac835b"), 0.58],
-    oakPale: [textures.oak([2.4, 2.4], "#c5a27a"), 0.62],
-    oakDark: [textures.oak([2.4, 2.4], "#6e4b33"), 0.6],
-    marbleCream: [textures.marble("#e9e3d9", "#a69a8a", "#cfc5b5", [3, 3], 5), 0.22],
-    marbleGrey: [textures.marble("#d2cdc4", "#7e7971", "#bcb5aa", [3, 3], 8), 0.24],
-    stoneKota: [textures.stoneFloor("#c9c0b0", "#b2a897", 4, [4.5, 5.5]), 0.7],
-    terraceTile: [textures.stoneFloor("#c2b6a2", "#a79a85", 4, [3.4, 3.8]), 0.82],
-    bathTile: [textures.stoneFloor("#cfc6b9", "#b7ad9e", 4, [2.2, 3.4]), 0.38],
-  };
-  const d = defs[key];
-  const mat = new THREE.MeshStandardMaterial(
-    d ? { map: d[0], roughness: d[1], envMapIntensity: 0.35 } : { color: 0x555555, roughness: 0.8 },
-  );
-  if (!d) {
-    const map = key === "carpetCharcoal" ? textures.rug("#242220", "#302e2b", "#181716", 2) : textures.stoneFloor();
-    mat.map = map;
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.35 });
+  switch (key) {
+    case "oakWarm": // real herringbone parquet in the principal rooms
+      mat.map = realTex.parquet([2.8, 2.8]);
+      mat.normalMap = realTex.parquetNormal([2.8, 2.8]);
+      mat.normalScale.set(0.5, 0.5);
+      mat.roughnessMap = realTex.parquetRoughness([2.8, 2.8]);
+      mat.roughness = 0.55;
+      mat.envMapIntensity = 0.5;
+      break;
+    case "oakPale":
+      mat.map = realTex.floorPale();
+      mat.roughness = 0.52;
+      break;
+    case "oakDark":
+      mat.map = realTex.floorDark();
+      mat.roughness = 0.5;
+      break;
+    case "marbleCream":
+    case "marbleGrey":
+      mat.map = realTex.marble([3, 3]);
+      mat.color.set(key === "marbleCream" ? 0xf2eadc : 0xb9bcba);
+      mat.normalMap = realTex.marbleNormal([3, 3]);
+      mat.normalScale.set(0.32, 0.32);
+      mat.roughnessMap = realTex.marbleRoughness([3, 3]);
+      mat.roughness = key === "marbleCream" ? 0.24 : 0.28;
+      break;
+    case "bathTile": // real small-format stone mosaic tiles
+      mat.map = realTex.marbleTiles([1.7, 1.7]);
+      mat.color.set(0xf6f3ec);
+      mat.normalMap = realTex.marbleTilesNormal([1.7, 1.7]);
+      mat.normalScale.set(0.42, 0.42);
+      mat.roughnessMap = realTex.marbleTilesRoughness([1.7, 1.7]);
+      mat.roughness = 0.42;
+      break;
+    case "stoneKota":
+    case "terraceTile": { // real granite-look stone tiles
+      const rep: [number, number] = key === "stoneKota" ? [4.2, 4.2] : [3.4, 3.4];
+      mat.map = realTex.stoneTiles(rep);
+      mat.color.set(key === "stoneKota" ? 0xd9d2bf : 0xdfd8c8);
+      mat.normalMap = realTex.stoneTilesNormal(rep);
+      mat.normalScale.set(0.6, 0.6);
+      mat.roughnessMap = realTex.stoneTilesRoughness(rep);
+      mat.roughness = key === "stoneKota" ? 0.78 : 0.84;
+      break;
+    }
+    case "carpetCharcoal":
+      mat.map = textures.rug("#242220", "#302e2b", "#181716", 2);
+      mat.roughness = 0.95;
+      break;
+    default:
+      mat.map = textures.stoneFloor();
+      mat.color.set(0x8a8a8a);
   }
   cache.set(key, mat);
   return mat;
