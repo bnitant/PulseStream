@@ -20,6 +20,7 @@ import {
 import { coveRing, downlight, finishFloor, framedArt, ringPendant } from "./finishes";
 import { TAU, ball, box, cyl, group, materialCache, mesh, planeMesh, rbox, textures } from "./lib";
 import { pointLight } from "./lib";
+import { addPlanarMirror } from "./realism";
 
 const X = hx;
 const Z = hz;
@@ -173,16 +174,26 @@ export function buildBath(ctx: Ctx, base: number, side: "west" | "east", variant
     cyl(ctx.root, 0.036, 0.036, 0.055, M.brass, wx - (west ? 0.1 : -0.1), base + 1.05, bz + s * 0.12, { rx: Math.PI / 2, seg: 14 });
   }
   ctx.world.box(Math.min(vcx - 0.26, vcx + 0.26), Math.max(vcx - 0.26, vcx + 0.26), vz0 - 0.03, vz1 + 0.03, base, base + 0.98, "vanity");
-  // backlit mirror on the partition wall
+  // backlit mirror on the partition wall — real planar reflection
   const mx = west ? xE - 0.026 : xW + 0.026;
   const mirrorW = 0.92;
   const mirrorH = 0.9;
   box(ctx.root, 0.025, mirrorH + 0.055, mirrorW + 0.055, M.brass, mx, base + 1.55, (vz0 + vz1) / 2, { cast: false });
-  const mir = box(ctx.root, 0.012, mirrorH, mirrorW, M.mirror, mx - (west ? 0.022 : -0.022), base + 1.55, (vz0 + vz1) / 2, {
-    cast: false,
-    receive: false,
-  });
-  mir.receiveShadow = false;
+  addPlanarMirror(
+    ctx,
+    ctx.root,
+    new THREE.PlaneGeometry(mirrorW, mirrorH),
+    [mx - (west ? 0.028 : -0.028), base + 1.55, (vz0 + vz1) / 2],
+    [0, west ? -Math.PI / 2 : Math.PI / 2, 0],
+    {
+      size: 256,
+      tint: 0xcbd2d5,
+      floorY: base,
+      maxDist: 5.5,
+      zone: [xW - 0.3, xE + 0.3, zN - 0.3, zS + 0.3],
+      name: `bath-${variant}-planar-mirror`,
+    },
+  );
   const stripMat = materialCache.ledWarm;
   box(ctx.root, 0.02, 0.028, mirrorW, stripMat, mx - (west ? 0.04 : -0.04), base + 1.085, (vz0 + vz1) / 2, {
     cast: false,
@@ -425,9 +436,23 @@ function buildGuestWC(ctx: Ctx, base: number) {
   pottedPlant(ctx, ctx.root, vX + 0.38, base + 0.93, zS - 0.22, 0.36, M.stone, 1);
   cyl(ctx.root, 0.03, 0.03, 0.13, M.brassDark, vX - 0.34, base + 0.995, zS - 0.22, { seg: 12, cast: false });
   ctx.world.box(4.82, 5.86, zS - 0.49, zS, base + 0.34, base + 0.98, "guest vanity");
-  // Framed backlit brass mirror
+  // Framed backlit brass mirror — real planar reflection
   box(ctx.root, 0.92, 0.88, 0.025, M.brass, vX, base + 1.56, zS - 0.024, { cast: false });
-  box(ctx.root, 0.84, 0.8, 0.012, M.mirror, vX, base + 1.56, zS - 0.042, { cast: false, receive: false });
+  addPlanarMirror(
+    ctx,
+    ctx.root,
+    new THREE.PlaneGeometry(0.84, 0.8),
+    [vX, base + 1.56, zS - 0.046],
+    [0, Math.PI, 0],
+    {
+      size: 256,
+      tint: 0xcbd2d5,
+      floorY: base,
+      maxDist: 5.5,
+      zone: [xW - 0.3, xE + 0.3, zN - 0.3, zS + 0.3],
+      name: "guest-wc-planar-mirror",
+    },
+  );
   box(ctx.root, 0.84, 0.025, 0.02, materialCache.ledWarm, vX, base + 1.11, zS - 0.055, { cast: false, receive: false });
   // Twin proper wall sconces mounted firmly on the south stone wall (either side of mirror)
   for (const s of [-0.54, 0.54]) {
@@ -551,10 +576,21 @@ function buildGroundFoyerAndHall(ctx: Ctx, base: number) {
     box(ctx.root, 0.04, 0.4, 0.04, M.brassDark, X(18) + 0.06 + 0.16, base + 0.2, bx, { cast: false });
   }
   ctx.world.box(X(18) + 0.11, X(18) + 0.38, 0.58, 1.32, base, base + 0.55, "foyer bench");
-  const fMirror = new THREE.Mesh(new THREE.CircleGeometry(0.36, 40), M.mirror);
-  fMirror.rotation.y = Math.PI / 2;
-  fMirror.position.set(X(18) + 0.104, base + 1.62, 0.95);
-  ctx.root.add(fMirror);
+  addPlanarMirror(
+    ctx,
+    ctx.root,
+    new THREE.CircleGeometry(0.36, 36),
+    [X(18) + 0.108, base + 1.62, 0.95],
+    [0, Math.PI / 2, 0],
+    {
+      size: 256,
+      tint: 0xcbd2d5,
+      floorY: base,
+      maxDist: 7.0,
+      zone: [-0.7, 2.0, -4.6, 1.5],
+      name: "foyer-planar-mirror",
+    },
+  );
   const fMirrorFrame = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.018, 10, 48), M.brass);
   fMirrorFrame.rotation.y = Math.PI / 2;
   fMirrorFrame.position.set(X(18) + 0.1, base + 1.62, 0.95);

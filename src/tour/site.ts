@@ -22,6 +22,12 @@ import { buildFamilyCar, buildSportsBike, buildSportsCar } from "./vehicles";
 import { buildAvenue } from "./avenue";
 import { realTex } from "./realtex";
 import { ROAD0, WALK_S1 } from "./streetCoords";
+import { buildFractalTree } from "./fractalTree";
+import { foliageMaps, proceduralHeight } from "./proceduralTextures";
+import { poissonDisk2D } from "./pilotMath";
+import { addPlanarMirror, applySubsurface, applyTextureSplatting, createFlowWaterMaterial } from "./realism";
+import { addRealisticBush } from "./bushSystem";
+import { buildParkMountainAndWaterfall } from "./parkWaterfall";
 
 const PX0 = sx(0);
 const PX1 = sx(60);
@@ -45,6 +51,9 @@ function groundMats(): GroundMats {
   groundCache = {
     lawn: new THREE.MeshStandardMaterial({
       map: realTex.grass([16, 12]),
+      displacementMap: proceduralHeight("grass", [16, 12]),
+      displacementScale: 0.05,
+      displacementBias: -0.038,
       normalMap: realTex.grassNormal([16, 12]),
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.96,
@@ -52,6 +61,9 @@ function groundMats(): GroundMats {
     }),
     lawnDark: new THREE.MeshStandardMaterial({
       map: realTex.grass([18, 14]),
+      displacementMap: proceduralHeight("grass", [18, 14]),
+      displacementScale: 0.05,
+      displacementBias: -0.038,
       color: 0xb9c9a4,
       normalMap: realTex.grassNormal([18, 14]),
       normalScale: new THREE.Vector2(0.5, 0.5),
@@ -68,24 +80,27 @@ function groundMats(): GroundMats {
     }),
     pavers: new THREE.MeshStandardMaterial({
       map: realTex.pavers([2, 10]),
-      color: 0xded7c9,
+      color: 0xcbc2b3,
       normalMap: realTex.paversNormal([2, 10]),
       normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: realTex.paversRoughness([2, 10]),
-      roughness: 0.95,
-      envMapIntensity: 0.25,
+      roughness: 0.94,
+      envMapIntensity: 0.26,
     }),
     paving: new THREE.MeshStandardMaterial({
       map: realTex.pavers([5, 6]),
-      color: 0xdbd2bf,
+      color: 0xc8beac,
       normalMap: realTex.paversNormal([5, 6]),
       normalScale: new THREE.Vector2(0.75, 0.75),
       roughnessMap: realTex.paversRoughness([5, 6]),
       roughness: 0.92,
-      envMapIntensity: 0.25,
+      envMapIntensity: 0.26,
     }),
     earth: new THREE.MeshStandardMaterial({
       map: realTex.soil([10, 10]),
+      displacementMap: proceduralHeight("soil", [10, 10]),
+      displacementScale: 0.07,
+      displacementBias: -0.04,
       color: 0xc0af98,
       normalMap: realTex.soilNormal([10, 10]),
       normalScale: new THREE.Vector2(0.85, 0.85),
@@ -94,11 +109,21 @@ function groundMats(): GroundMats {
     bayLine: new THREE.MeshStandardMaterial({ color: 0xd7cdbb, roughness: 0.8 }),
     roadLine: new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.82 }),
   };
+  // Realistic multi-layer texture splatting on lawns, pavers and asphalt so zero outdoor surfaces look tiled.
+  applyTextureSplatting(groundCache.lawn, realTex.soil([8, 8]), { tintB: 0x6f844e, scaleB: [0.48, 0.48], maskScale: 0.25, strength: 0.42, tag: "lawn" });
+  applyTextureSplatting(groundCache.lawnDark, realTex.soil([8, 8]), { tintB: 0x5c7143, scaleB: [0.5, 0.5], maskScale: 0.25, strength: 0.45, tag: "lawn-dark" });
+  applyTextureSplatting(groundCache.pavers, realTex.concreteFloor([3, 3]), { tintB: 0xd3cab9, scaleB: [0.55, 0.55], maskScale: 0.3, strength: 0.34, tag: "pavers" });
+  applyTextureSplatting(groundCache.paving, realTex.concreteFloor([3, 3]), { tintB: 0xcfc4b0, scaleB: [0.55, 0.55], maskScale: 0.3, strength: 0.34, tag: "paving" });
+  applyTextureSplatting(groundCache.asphalt, realTex.concreteFloor([6, 2]), { tintB: 0x45464a, scaleB: [0.4, 0.7], maskScale: 0.22, strength: 0.28, tag: "asphalt" });
   return groundCache;
 }
 
 function plane(ctx: Ctx, mat: THREE.Material, x0: number, x1: number, z0: number, z1: number, y: number, ry = 0) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
+  const hasDisp = !!((mat as THREE.MeshStandardMaterial).displacementMap);
+  const geo = hasDisp
+    ? new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.max(1, Math.min(18, Math.round((x1 - x0) / 1.15))), Math.max(1, Math.min(18, Math.round((z1 - z0) / 1.15))))
+    : new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+  const m = new THREE.Mesh(geo, mat);
   m.rotation.x = -Math.PI / 2;
   m.rotation.z = ry;
   m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
@@ -124,77 +149,20 @@ function tree(
   collider = true,
   baseY = 0,
 ) {
-  const M = ctx.mats;
-  const g = group(ctx.root, x, baseY, z);
-  g.scale.setScalar(scale);
-  const rnd = makeRng(Math.round((x + 30) * 37 + (z + 30) * 17));
-  const leafA = kind === "frangipani" ? new THREE.MeshStandardMaterial({ color: 0x6f8f55, roughness: 0.95 }) : M.leaf;
-  const leafB = kind === "ashoka" ? new THREE.MeshStandardMaterial({ color: 0x3d5c31, roughness: 0.95 }) : M.leafLight;
-  if (kind === "ashoka") {
-    // slim columnar tree with paired fronds up the trunk
-    cyl(g, 0.12, 0.18, 5.2, M.bark, 0, 2.6, 0, { seg: 10 });
-    for (let i = 0; i < 12; i++) {
-      const y = 1.7 + i * 0.27;
-      const r = 0.62 - i * 0.028;
-      for (const s of [-1, 1]) {
-        const leaf = ball(g, r, i % 2 ? leafB : leafA, s * r * 0.28, y, (rnd() - 0.5) * 0.12, {
-          sx: 0.95,
-          sy: 0.2,
-          sz: 0.42,
-          seg: 10,
-        });
-        leaf.rotation.z = s * 0.35;
-      }
-    }
-    if (collider) ctx.world.box(x - 0.25, x + 0.25, z - 0.25, z + 0.25, baseY, baseY + 2.2, "ashoka");
-    return g;
-  }
-  if (kind === "frangipani") {
-    cyl(g, 0.11, 0.2, 2.2, M.bark, 0, 1.1, 0, { seg: 10 });
-    tubeLocal(g, [0, 2.0, 0], [-0.75, 3.1, 0.2], 0.075, M.bark);
-    tubeLocal(g, [0, 2.2, 0], [0.65, 3.25, -0.25], 0.07, M.bark);
-    for (let i = 0; i < 11; i++) {
-      const a = i * 2.3;
-      const r = 0.6 + rnd() * 0.55;
-      const leaf = ball(g, 0.42 + rnd() * 0.22, i % 2 ? leafA : leafB, Math.cos(a) * r, 3.5 + rnd() * 0.8, Math.sin(a) * r, {
-        sx: 1.2,
-        sy: 0.5,
-        sz: 1.0,
-        seg: 12,
-      });
-      leaf.rotation.y = a;
-      for (let k = 0; k < 3; k++) ball(g, 0.055, new THREE.MeshStandardMaterial({ color: 0xf3e2b8, roughness: 0.8 }), Math.cos(a) * r + (rnd() - 0.5) * 0.4, 3.75 + rnd() * 0.7, Math.sin(a) * r + (rnd() - 0.5) * 0.4, {
-        sx: 1,
-        sy: 0.42,
-        sz: 1,
-        seg: 8,
-        cast: false,
-      });
-    }
-    if (collider) ctx.world.box(x - 0.25, x + 0.25, z - 0.25, z + 0.25, baseY, baseY + 2.2, "frangipani");
-    return g;
-  }
-  const height = kind === "mango" ? 4.6 : kind === "neem" ? 5.6 : 4.2;
-  cyl(g, 0.16, 0.27, height * 0.62, M.bark, 0, height * 0.31, 0, { seg: 10 });
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.6 + 0.3;
-    tubeLocal(g, [0, height * 0.42, 0], [Math.cos(a) * 1.2, height * 0.68, Math.sin(a) * 1.2], 0.085, M.bark);
-  }
-  const blobs = kind === "mango" ? 7 : 8;
-  for (let i = 0; i < blobs; i++) {
-    const a = i * 2.2;
-    const rr = (kind === "mango" ? 1.0 : 1.12) * (i === 0 ? 0.2 : 0.65 + (i % 3) * 0.14);
-    const leaf = ball(g, 0.88 + rnd() * 0.34, i % 2 ? leafA : leafB, Math.cos(a) * rr, height * 0.76 + rnd() * 0.75, Math.sin(a) * rr, {
-      sx: 1.25,
-      sy: 0.82,
-      sz: 1.15,
-      seg: 12,
-    });
-    leaf.rotation.y = a;
-  }
-  ball(g, 0.82, leafA, 0, height * 0.88 + 0.55, 0, { sx: 1.2, sy: 0.85, sz: 1.1, seg: 12 });
-  if (collider) ctx.world.box(x - 0.32, x + 0.32, z - 0.32, z + 0.32, baseY, baseY + 2.4, "tree");
-  return g;
+  const traits = {
+    neem: { factor: 1.12, upright: false, leaf: "broad" as const },
+    mango: { factor: 0.96, upright: false, leaf: "broad" as const },
+    frangipani: { factor: 0.88, upright: false, leaf: "blossom" as const },
+    ashoka: { factor: 1.05, upright: true, leaf: "slender" as const },
+    plain: { factor: 1.0, upright: false, leaf: "broad" as const },
+  }[kind];
+  return buildFractalTree(ctx, x, z, scale * traits.factor, {
+    baseY,
+    collider,
+    upright: traits.upright,
+    leafKind: traits.leaf,
+    seed: 500 + Math.abs(Math.round(x * 97 + z * 61)),
+  });
 }
 
 function tubeLocal(parent: THREE.Object3D, a: [number, number, number], b: [number, number, number], r: number, mat: THREE.Material) {
@@ -217,6 +185,38 @@ const PALETTES: Record<string, number[]> = {
   white: [0xf3ecdf, 0xe9dfce, 0xf7f2e8],
   hibiscus: [0xb6231f, 0xd13a2a, 0xe9664e],
 };
+
+let sharedBushGeo: THREE.BufferGeometry | null = null;
+let sharedBushMat: THREE.MeshStandardMaterial | null = null;
+
+function makeCrossBushGeometry() {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let b = 0; b < 3; b++) {
+    const plane = new THREE.PlaneGeometry(1, 1).rotateY(b * Math.PI / 3).translate(0, 0.5, 0);
+    const pos = plane.getAttribute("position");
+    const nor = plane.getAttribute("normal");
+    const uv = plane.getAttribute("uv");
+    const off = positions.length / 3;
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+      uvs.push(uv.getX(i), uv.getY(i));
+    }
+    const idx = plane.getIndex()!;
+    for (let i = 0; i < idx.count; i++) indices.push(off + idx.getX(i));
+    plane.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  g.computeBoundingSphere();
+  return g;
+}
 
 function flowerBed(
   ctx: Ctx,
@@ -241,22 +241,35 @@ function flowerBed(
     lowBox(ctx, w + 0.08, 0.015, 0.045, M.stone, (x0 + x1) / 2, 0.075, z1 + 0.02);
   }
   const area = w * d;
-  const bushes = Math.max(8, Math.round(area * density));
-  const bushGeo = new THREE.IcosahedronGeometry(1, 0);
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-  bushMat.vertexColors = false;
-  const bushMesh = new THREE.InstancedMesh(bushGeo, bushMat, bushes);
+  const targetCount = Math.max(8, Math.min(96, Math.round(area * density * 0.72)));
+  const minDist = Math.max(0.22, Math.sqrt(area / Math.max(1, targetCount)) * 0.78);
+  const pts = poissonDisk2D(Math.max(0.2, w - 0.32), Math.max(0.2, d - 0.28), minDist, seed * 13 + 7, targetCount, rnd);
+  const bushes = pts.length;
+  if (!sharedBushGeo) sharedBushGeo = makeCrossBushGeometry();
+  if (!sharedBushMat) {
+    const fm = foliageMaps("broad");
+    sharedBushMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: fm.map,
+      roughness: 0.92,
+      alphaMap: fm.alphaMap,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    });
+    applySubsurface(sharedBushMat, 0x8db94e, 0.34, "flowerbed-bush");
+  }
+  const bushMesh = new THREE.InstancedMesh(sharedBushGeo, sharedBushMat, bushes);
   const dummy = new THREE.Object3D();
-  const greens = [new THREE.Color(0x4c6b3b), new THREE.Color(0x5d7d46), new THREE.Color(0x3f5a33), new THREE.Color(0x6d8a52)];
+  const greens = [new THREE.Color(0x95b37c), new THREE.Color(0xa6c48a), new THREE.Color(0x7d9e69), new THREE.Color(0xb2cc92)];
   const flowerList: { x: number; y: number; z: number; col: number; s: number }[] = [];
   for (let i = 0; i < bushes; i++) {
-    const px = x0 + 0.18 + rnd() * (w - 0.36);
-    const pz = z0 + 0.16 + rnd() * (d - 0.32);
-    const rr = 0.16 + rnd() * 0.16;
+    const px = x0 + 0.16 + pts[i].x;
+    const pz = z0 + 0.14 + pts[i].y;
+    const rr = 0.17 + rnd() * 0.15;
     const sy = 0.55 + rnd() * 0.45;
-    dummy.position.set(px, 0.1 + rr * sy, pz);
-    dummy.scale.set(rr, rr * sy, rr * (0.8 + rnd() * 0.4));
-    dummy.rotation.set(rnd() * 0.4, rnd() * TAU, rnd() * 0.3);
+    dummy.position.set(px, 0.06, pz);
+    dummy.scale.set(rr * 3.1, rr * sy * 3.1, rr * 3.1);
+    dummy.rotation.set(rnd() * 0.3, rnd() * TAU, rnd() * 0.25);
     dummy.updateMatrix();
     bushMesh.setMatrixAt(i, dummy.matrix);
     bushMesh.setColorAt(i, greens[Math.floor(rnd() * greens.length)]);
@@ -429,12 +442,8 @@ function jhula(
     const pad = mesh(ctx.root, new THREE.CylinderGeometry(1.42, 1.48, 0.09, 40), M.concrete, x, yBase + 0.04, z, { cast: false });
     pad.receiveShadow = true;
     pad.name = "jhula pad";
-  } else {
-    for (let i = 0; i < 15; i++) {
-      box(ctx.root, 0.19, 0.055, 4.6, M.teak, x - 1.42 + i * 0.2, yBase + 0.055, z, { cast: false });
-    }
-    box(ctx.root, 3.1, 0.07, 4.62, M.charcoal, x, yBase + 0.018, z, { cast: false });
   }
+  // Terrace deck is built cleanly to exact bay bounds inside buildTerrace() with zero Z-fighting.
 
   /* ----------------------------- supporting frame ----------------------------- */
   for (const s of [-1, 1]) {
@@ -481,6 +490,7 @@ function jhula(
   const armY = 0.5; // chain brackets sit on the armrests
   const chainLen = yAnchor - (seatBase + armY);
   const seat = group(g, 0, seatBase, 0);
+  seat.userData.noMerge = true;
   const id = outdoor ? "garden" : "terrace";
   const approach = new THREE.Vector3(0, 0, depth / 2 + 0.83).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
   const ride: SwingRide = { id, root: g, seat, floor: yBase > 3 ? F2 : 0, centerX: x, centerZ: z,
@@ -516,6 +526,7 @@ function jhula(
   for (const s of [-1, 1]) {
     for (const cz of [zRear, zFront]) {
       const link = group(g, s * chainX, yAnchor, cz);
+      link.userData.noMerge = true;
       cyl(link, 0.011, 0.011, chainLen, M.brass, 0, -chainLen / 2, 0, { seg: 8, cast: true });
       mesh(link, new THREE.TorusGeometry(0.026, 0.007, 6, 14), M.brass, 0, -0.012, 0, { ry: Math.PI / 2, cast: false });
       mesh(link, new THREE.TorusGeometry(0.026, 0.007, 6, 14), M.brass, 0, -chainLen + 0.02, 0, { ry: Math.PI / 2, cast: false });
@@ -544,21 +555,17 @@ function jhula(
       ball(bulbs, 0.032, materialCache.bulb, p.x, p.y - 0.052, p.z, { cast: false, seg: 10 });
     }
   }
-  // trailing greenery + roses on the front posts for the garden jhula
+  // trailing leafy climbers + roses on the front posts for the garden jhula
   if (outdoor) {
     const rnd = makeRng(19);
     for (const s of [-1, 1]) {
-      for (let k = 0; k < 11; k++) {
-        ball(g, 0.11 + rnd() * 0.07, M.leaf, s * postX + (rnd() - 0.5) * 0.22, H - 0.5 - k * 0.17, postZ + (rnd() - 0.4) * 0.16, {
-          sx: 0.8,
-          sy: 1.0,
-          sz: 0.6,
-          cast: false,
-          seg: 8,
-        });
+      for (let k = 0; k < 6; k++) {
+        const px = x + Math.cos(ry) * (s * postX) + Math.sin(ry) * postZ;
+        const pz = z - Math.sin(ry) * (s * postX) + Math.cos(ry) * postZ;
+        addRealisticBush(ctx, px + (rnd() - 0.5) * 0.12, yBase + H - 0.48 - k * 0.34, pz + (rnd() - 0.5) * 0.12, 0.16, 0.34, 1900 + k + (s > 0 ? 20 : 0), "blossom", 10);
       }
       for (let k = 0; k < 8; k++) {
-        ball(g, 0.05, new THREE.MeshStandardMaterial({ color: k % 3 === 0 ? 0xe8b1b9 : 0xb8324a, roughness: 0.85 }), s * postX + (rnd() - 0.5) * 0.2, H - 0.4 - k * 0.24, postZ + 0.11 + rnd() * 0.08, {
+        ball(g, 0.044, new THREE.MeshStandardMaterial({ color: k % 3 === 0 ? 0xe8b1b9 : 0xb8324a, roughness: 0.85 }), s * postX + (rnd() - 0.5) * 0.18, H - 0.4 - k * 0.24, postZ + 0.11 + rnd() * 0.08, {
           seg: 8,
           cast: false,
         });
@@ -614,10 +621,10 @@ function buildGarden(ctx: Ctx) {
   plane(ctx, G.paving, -7.02, 7.02, -12.65, -12.05, 0.027);
   for (let i = 0; i < 9; i++) {
     const pz = -11.4 + i * 1.55;
-    ball(ctx.root, 0.3, i % 2 ? M.hedge : M.leaf, -8.48, 0.24, pz, { sx: 0.9, sy: 0.7, sz: 1.25, seg: 10 });
-    ball(ctx.root, 0.3, i % 2 ? M.leaf : M.hedge, 8.48, 0.24, pz + 0.35, { sx: 0.9, sy: 0.7, sz: 1.25, seg: 10 });
+    addRealisticBush(ctx, -8.48, 0.34, pz, 0.34, 0.58, 710 + i, i % 2 ? "dark" : "green", 17);
+    addRealisticBush(ctx, 8.48, 0.34, pz + 0.35, 0.34, 0.58, 740 + i, i % 2 ? "green" : "dark", 17);
   }
-  for (let i = 0; i < 7; i++) ball(ctx.root, 0.28, i % 2 ? M.leafLight : M.hedge, -6.6 + i * 2.2, 0.22, -13.18, { sx: 1.25, sy: 0.68, sz: 0.85, seg: 10 });
+  for (let i = 0; i < 7; i++) addRealisticBush(ctx, -6.6 + i * 2.2, 0.3, -13.18, 0.42, 0.52, 780 + i, "dark", 18);
   // Outdoor AC condensers, tucked against the east service wall.
   for (const pz of [-9.6, -6.2, -2.8]) {
     box(ctx.root, 0.34, 0.72, 0.9, M.steel, 6.38, 0.42, pz, { cast: true });
@@ -640,11 +647,11 @@ function buildGarden(ctx: Ctx) {
   flowerBed(ctx, sx(19.5), sx(24.2), sz(60), sz(64.4), PALETTES.mixed, 15, 19, 0.55);
   flowerBed(ctx, sx(21.4), sx(26.8), sz(77.4), sz(81.2), PALETTES.hibiscus, 16, 12, 0.7);
   flowerBed(ctx, sx(3.0), sx(10.8), sz(67.2), sz(68.4), PALETTES.white, 17, 18, 0.38, false);
-  // low clipped hedges edging the driveway near the house
-  for (let i = 0; i < 9; i++) {
-    const hz0 = 2.15 + i * 0.34;
-    ball(ctx.root, 0.2, M.hedge, sx(27) - 0.25, 0.15, hz0, { sx: 1.1, sy: 0.58, sz: 0.95, seg: 10 });
-    if (i % 2 === 0) ball(ctx.root, 0.2, M.hedge, sx(35) + 0.05, 0.15, hz0, { sx: 1.0, sy: 0.56, sz: 0.95, seg: 10 });
+  // Low realistic clipped hedges edging the driveway near the house.
+  for (let i = 0; i < 11; i++) {
+    const hz0 = 2.05 + i * 0.31;
+    addRealisticBush(ctx, sx(27) - 0.25, 0.27, hz0, 0.23, 0.42, 820 + i, "dark", 13);
+    if (i % 2 === 0) addRealisticBush(ctx, sx(35) + 0.05, 0.27, hz0, 0.22, 0.4, 850 + i, "green", 13);
   }
   // Garden jhula: centred in the west garden, between the rose bed and the car court,
   // on its own round stone apron, turned to face the cars in the carport.
@@ -663,15 +670,30 @@ function buildGarden(ctx: Ctx) {
     [gjx + 2.3, gjz - 2.7],
     [gjx + 2.3, gjz + 2.7],
   ] as [number, number][]) {
-    ball(ctx.root, 0.34, M.hedge, bx, 0.24, bz, { sx: 1.15, sy: 0.8, sz: 0.95, seg: 12, cast: true });
+    addRealisticBush(ctx, bx, 0.34, bz, 0.42, 0.62, Math.round(bx * 91 + bz * 57), "green", 20);
     ctx.world.box(bx - 0.38, bx + 0.38, bz - 0.32, bz + 0.32, 0, 0.55, "garden hedge");
   }
   // moon-garden sculptural basin centred cleanly in the north lawn pocket (clear of jhula pad & flower beds)
   const basinX = -4.85;
   const basinZ = 3.55;
   const basin = group(ctx.root, basinX, 0.0, basinZ);
-  cyl(basin, 0.72, 0.78, 0.42, M.stone, 0, 0.21, 0, { seg: 34 });
-  cyl(basin, 0.62, 0.62, 0.04, M.water, 0, 0.39, 0, { seg: 34, cast: false });
+  // Carved stone basin with recessed dark slate floor, sculpted circular rim & glistening flow-map water
+  cyl(basin, 0.72, 0.78, 0.38, M.stone, 0, 0.19, 0, { seg: 32 });
+  cyl(basin, 0.64, 0.64, 0.02, M.basalt, 0, 0.385, 0, { seg: 30, cast: false });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.065, 10, 32), M.stone);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.415;
+  rim.castShadow = true;
+  rim.receiveShadow = true;
+  basin.add(rim);
+  const basinWater = new THREE.Mesh(
+    new THREE.CircleGeometry(0.63, 32),
+    createFlowWaterMaterial({ deep: 0x0b3c4a, shallow: 0x3a94a0, speed: 0.95, scale: 2.2, opacity: 0.9, circularFade: true }),
+  );
+  basinWater.rotation.x = -Math.PI / 2;
+  basinWater.position.y = 0.422;
+  basinWater.name = "garden-basin-flow-water";
+  basin.add(basinWater);
   ctx.world.box(basinX - 0.78, basinX + 0.78, basinZ - 0.78, basinZ + 0.78, 0, 0.45, "basin");
   // stone bench seated neatly north of the jhula stepping-stone axis, well clear of the walkway kerb
   const bench = group(ctx.root, -1.48, 0, 6.75, Math.PI / 2);
@@ -680,7 +702,7 @@ function buildGarden(ctx: Ctx) {
   ctx.world.box(-1.72, -1.24, 6.02, 7.48, 0, 0.5, "garden bench");
   // trees: frangipani near the jhula, mangos and neem at the edges
   tree(ctx, sx(2.7), sz(84.2), 1.0, "frangipani");
-  tree(ctx, sx(2.5), sz(56.4), 0.92, "mango");
+  buildFractalTree(ctx, sx(2.5), sz(56.4), 0.92);
   tree(ctx, sx(2.6), sz(74.2), 1.1, "ashoka");
   tree(ctx, sx(2.7), sz(63.5), 1.0, "ashoka");
   tree(ctx, sx(20.6), sz(79.6), 0.95, "frangipani");
@@ -851,7 +873,7 @@ function buildDriveway(ctx: Ctx) {
   lowBox(ctx, 6.38, 0.012, 0.045, G.bayLine, 5.19, 0.067, 3.62);
   // planting strip between driveway and court, with low ornamental grasses centred in the soil strip
   const stripX = (pathX1 + 0.13 + sx(36) - 0.1) / 2;
-  for (let i = 0; i < 6; i++) ball(ctx.root, 0.26, M.leafLight, stripX, 0.16, 4.1 + i * 1.32, { sx: 0.65, sy: 0.82, sz: 1.25, seg: 10 });
+  for (let i = 0; i < 6; i++) addRealisticBush(ctx, stripX, 0.27, 4.1 + i * 1.32, 0.25, 0.48, 900 + i, "green", 14);
 }
 
 function gapLeft() {
@@ -963,40 +985,46 @@ function buildTerrace(ctx: Ctx) {
   tubeLocal(ctx.root, [tx + 0.66, F2 + 1.4, tz], [tx + 0.66, F2 + 1.05, tz], 0.035, M.steel);
   tubeLocal(ctx.root, [tx + 0.66, F2 + 1.05, tz], [hx(38), F2 + 0.08, tz - 0.4], 0.028, M.steel);
   ctx.world.box(tx - 0.72, tx + 0.72, tz - 0.72, tz + 0.72, F2, F2 + 2.8, "water tank");
-  // Terrace jhula: centred in the west half of the roof, facing the stairwell door,
-  // on a teak deck with a 1.4 m walkway around it and a clear 1.5 m behind.
-  const jhX = hx(8.5);
-  const jhZ = hz(30.2);
-  jhula(ctx, jhX, jhZ, F2 + 0.02, Math.PI, 2.7, 0.8, true, false, false);
-  box(ctx.root, 5.9, 0.06, 5.6, M.charcoal, jhX, F2 + 0.012, jhZ, { cast: false });
-  for (let i = 0; i < 21; i++) box(ctx.root, 0.26, 0.05, 5.5, M.teak, jhX - 2.6 + i * 0.26, F2 + 0.042, jhZ, { cast: false });
-  for (const s of [-1, 1]) box(ctx.root, 5.9, 0.09, 0.08, M.stoneDark, jhX, F2 + 0.03, jhZ + s * 2.82, { cast: false });
-  // a low teak step at the north edge of the deck, aligned with the rotated swing approach
-  box(ctx.root, 2.4, 0.09, 0.34, M.teak, jhX, F2 + 0.045, jhZ - 2.98, { cast: true });
-  // a brass lantern on the deck corner
-  cyl(ctx.root, 0.09, 0.11, 0.3, M.brassDark, jhX - 2.6, F2 + 0.22, jhZ - 2.5, { seg: 14, cast: true });
-  cyl(ctx.root, 0.07, 0.07, 0.2, materialCache.bulb, jhX - 2.6, F2 + 0.22, jhZ - 2.5, { seg: 14, cast: false, receive: false });
-  // soft lawn under and around the long jhula, edged in dark stone
-  const lawnX0 = hx(1.2);
-  const lawnX1 = hx(16.6);
-  const lawnZ0 = hz(24.0);
-  const lawnZ1 = hz(38.0);
-  box(ctx.root, lawnX1 - lawnX0 + 0.16, 0.035, lawnZ1 - lawnZ0 + 0.16, M.stoneDark, (lawnX0 + lawnX1) / 2, F2 + 0.03, (lawnZ0 + lawnZ1) / 2, { cast: false });
-  plane(ctx, groundMats().lawn, lawnX0, lawnX1, lawnZ0, lawnZ1, F2 + 0.052);
+  // Exact architectural bounds for the west terrace bay (strictly inside west parapet & flush to mumty/doorway wall):
+  const bayW0 = hx(0) + 0.18; // -5.916 m (inner face of west terrace parapet)
+  const bayMumtyW = hx(18) - 0.10; // -0.710 m (outer west face of mumty / doorway tower)
+  const bayZSouth = hz(44) - 0.18; // +1.344 m (inner face of south terrace parapet)
+  const bayZNorth = hz(24); // -4.572 m (north face of mumty where D20 terrace doorway sits)
+  const jhX = (bayW0 + bayMumtyW) / 2; // -3.313 m (perfectly centred in the 5.206 m bay)
+  const jhZ = -2.35;
+
+  jhula(ctx, jhX, jhZ, F2 + 0.02, Math.PI, 2.55, 0.8, true, false, false);
+
+  // Single clean teak jhula deck strictly inside the bay (zero overlap with parapet, mumty wall, or planters!)
+  const deckW = 3.88; // -5.253 .. -1.373
+  const deckD = 3.74; // -4.22 .. -0.48
+  box(ctx.root, deckW + 0.08, 0.024, deckD + 0.08, M.stoneDark, jhX, F2 + 0.022, jhZ, { cast: false });
+  for (let i = 0; i < 16; i++) {
+    const sx0 = jhX - deckW / 2 + 0.12 + i * ((deckW - 0.24) / 15);
+    box(ctx.root, 0.2, 0.036, deckD - 0.04, M.teak, sx0, F2 + 0.048, jhZ, { cast: false });
+  }
+  // Low teak step at the north approach edge of the deck
+  box(ctx.root, 2.2, 0.045, 0.32, M.teak, jhX, F2 + 0.035, jhZ - deckD / 2 - 0.18, { cast: true });
+  // Brass lantern neatly seated on the north-west deck corner
+  cyl(ctx.root, 0.09, 0.11, 0.28, M.brassDark, jhX - deckW / 2 + 0.25, F2 + 0.2, jhZ - deckD / 2 + 0.25, { seg: 14, cast: false });
+  cyl(ctx.root, 0.065, 0.065, 0.18, materialCache.bulb, jhX - deckW / 2 + 0.25, F2 + 0.2, jhZ - deckD / 2 + 0.25, { seg: 14, cast: false, receive: false });
+
+  // Soft terrace lawn cleanly surrounding the deck without ever clipping parapet/mumty walls or Z-fighting
+  const lawnX0 = bayW0 + 0.56;
+  const lawnX1 = bayMumtyW - 0.56;
+  const lawnZ0 = bayZNorth + 0.06;
+  const lawnZ1 = bayZSouth - 0.56;
+  plane(ctx, groundMats().lawn, lawnX0, lawnX1, lawnZ0, lawnZ1, F2 + 0.024);
+
   // Flower pots neatly aligned inside the parapets (zero wall clipping) and cleanly framing the terrace gate (D20)
   const pots: [number, number, number, number][] = [
-    // South parapet row — evenly spaced, clear of the inner parapet wall (z = 1.34)
     [hx(2.5), hz(42.1), 1.0, 2],
     [hx(13.0), hz(42.1), 0.95, 2],
     [hx(27.5), hz(42.1), 0.95, 2],
     [hx(37.5), hz(42.1), 1.0, 2],
-    // West, north-west & east parapet accents
     [hx(1.8), hz(22.0), 0.95, 0],
     [hx(1.6), hz(4.8), 0.9, 2],
     [hx(38.2), hz(19.2), 1.0, 2],
-    // Two matching flowerpots flanking the D20 terrace gate opening (x 0.61..1.83),
-    // seated squarely on the terrace floor against the mumty north wall — symmetric
-    // about the door, clear of the door swing, the stairwell and both walkways.
     [0.3, hz(24) - 0.36, 1.02, 2],
     [hx(26) + 0.3, hz(24) - 0.36, 1.02, 2],
   ];
@@ -1005,62 +1033,87 @@ function buildTerrace(ctx: Ctx) {
     const r = 0.21 * sc;
     ctx.world.box(px - r, px + r, pz - r, pz + r, F2, F2 + 0.55 * sc, "terrace planter");
   }
-  // ambient warm string lights along the jhula pergola already built inside jhula()
-  pointLight(ctx.root, 0xffc991, 5.5, 6.0, hx(8.0), F2 + 2.3, hz(35.0), 2);
+  pointLight(ctx.root, 0xffc991, 5.5, 6.0, jhX, F2 + 2.3, jhZ, 2);
+
   /* ------------------------------------------------------------------ */
-  /*  Terrace beauty pass — a pergola over the jhula, planter walls,     */
-  /*  floor lights and a low water feature.   */
+  /*  Terrace pergola & architectural planter walls                      */
   /* ------------------------------------------------------------------ */
-  const jx = hx(8.5);
-  const jz = hz(30.2);
-  // pergola over the jhula: four posts, twin beams, slats and two hanging lanterns
-  const pergX0 = jx - 2.05;
-  const pergX1 = jx + 2.05;
+  const jx = jhX;
+  const jz = jhZ;
+  const pergX0 = jx - 1.92;
+  const pergX1 = jx + 1.92;
   const pergZ0 = jz - 1.45;
   const pergZ1 = jz + 1.45;
   const pergH = 3.18;
   for (const px of [pergX0, pergX1]) for (const pz of [pergZ0, pergZ1]) {
     box(ctx.root, 0.14, pergH, 0.14, M.teak, px, y + pergH / 2, pz, { cast: true });
-    box(ctx.root, 0.26, 0.1, 0.26, M.stoneDark, px, y + 0.05, pz, { cast: false });
+    box(ctx.root, 0.24, 0.09, 0.24, M.stoneDark, px, y + 0.055, pz, { cast: false });
     ctx.world.box(px - 0.12, px + 0.12, pz - 0.12, pz + 0.12, F2, F2 + pergH, "terrace pergola post");
   }
-  for (const pz of [pergZ0, pergZ1]) box(ctx.root, pergX1 - pergX0 + 0.5, 0.14, 0.16, M.teak, jx, y + pergH, pz, { cast: true });
+  for (const pz of [pergZ0, pergZ1]) box(ctx.root, pergX1 - pergX0 + 0.45, 0.14, 0.16, M.teak, jx, y + pergH, pz, { cast: true });
   for (const px of [pergX0, jx, pergX1]) box(ctx.root, 0.12, 0.16, pergZ1 - pergZ0 + 0.4, M.teak, px, y + pergH + 0.08, jz, { cast: true });
   for (let i = 0; i < 13; i++) {
-    box(ctx.root, 0.055, 0.07, pergZ1 - pergZ0 + 0.55, M.teak, pergX0 + 0.14 + i * 0.3, y + pergH + 0.2, jz, { cast: true });
+    box(ctx.root, 0.055, 0.07, pergZ1 - pergZ0 + 0.5, M.teak, pergX0 + 0.12 + i * ((pergX1 - pergX0 - 0.24) / 12), y + pergH + 0.2, jz, { cast: true });
   }
   for (const lx of [pergX0 + 0.45, pergX1 - 0.45]) {
     cyl(ctx.root, 0.012, 0.012, 0.3, M.brassDark, lx, y + pergH + 0.1, pergZ0 + 0.2, { seg: 8, cast: false });
     cyl(ctx.root, 0.075, 0.1, 0.2, M.brassDark, lx, y + pergH - 0.02, pergZ0 + 0.2, { seg: 14, cast: false });
     cyl(ctx.root, 0.06, 0.06, 0.14, materialCache.bulb, lx, y + pergH - 0.02, pergZ0 + 0.2, { seg: 14, cast: false, receive: false });
   }
-  // planter walls: stone planters with layered planting on both sides of the lounge
-  for (const [px, pz, w, d] of [
-    [hx(1.6), hz(35.9), 3.1, 0.62],
-    [hx(15.0), hz(35.9), 3.1, 0.62],
-    [hx(1.3), hz(30.2), 0.62, 4.2],
-    [hx(15.7), hz(30.2), 0.62, 4.2],
-  ] as [number, number, number, number][]) {
-    box(ctx.root, w, 0.5, d, M.stone, px, y + 0.25, pz, { cast: true });
-    box(ctx.root, w - 0.12, 0.06, d - 0.12, M.soil, px, y + 0.47, pz, { cast: false });
-    const rnd = makeRng(Math.round(px * 71) + 17);
-    const leaves = Math.max(8, Math.round(w * 5));
-    for (let i = 0; i < leaves; i++) {
-      const bx = px + (rnd() - 0.5) * (w - 0.3);
-      const bz = pz + (rnd() - 0.5) * (d - 0.22);
-      const bh = 0.34 + rnd() * 0.42;
-      ball(ctx.root, 0.15 + rnd() * 0.1, i % 2 ? M.leaf : M.leafLight, bx, y + 0.6 + bh * 0.5, bz, { sy: 1.25, seg: 9, cast: true });
-      if (i % 3 === 0) {
-        for (let k = 0; k < 3; k++) ball(ctx.root, 0.035, i % 2 ? M.petalRose : M.petalWhite, bx + (rnd() - 0.5) * 0.16, y + 0.78 + rnd() * 0.22, bz + (rnd() - 0.5) * 0.16, { seg: 7, cast: false });
+
+  // Architectural stone planter troughs strictly inside the west/south parapets and extending flush
+  // right up to the mumty/doorway wall (-0.710 m), with recessed soil (zero Z-fighting!) and dense foliage:
+  const addPlanterWall = (x0: number, x1: number, z0: number, z1: number) => {
+    const px = (x0 + x1) / 2;
+    const pz = (z0 + z1) / 2;
+    const w = x1 - x0;
+    const d = z1 - z0;
+    const wallH = 0.46;
+    const lipT = 0.08;
+    // Recessed soil bed (top at y + 0.42 — 4 cm below the stone rim so zero Z-fighting!)
+    box(ctx.root, w - lipT * 2, 0.42, d - lipT * 2, M.soil, px, y + 0.21, pz, { cast: false });
+    // Four perimeter stone trough walls forming a real hollow planter box (top at y + 0.46)
+    box(ctx.root, w, wallH, lipT, M.stone, px, y + wallH / 2, z0 + lipT / 2, { cast: true });
+    box(ctx.root, w, wallH, lipT, M.stone, px, y + wallH / 2, z1 - lipT / 2, { cast: true });
+    box(ctx.root, lipT, wallH, Math.max(0.05, d - lipT * 2), M.stone, x0 + lipT / 2, y + wallH / 2, pz, { cast: true });
+    box(ctx.root, lipT, wallH, Math.max(0.05, d - lipT * 2), M.stone, x1 - lipT / 2, y + wallH / 2, pz, { cast: true });
+    // Stone coping cap along all 4 sides of the top rim (zero gaps, zero Z-fighting)
+    box(ctx.root, w + 0.02, 0.03, lipT + 0.02, M.stoneDark, px, y + wallH + 0.015, z0 + lipT / 2, { cast: false });
+    box(ctx.root, w + 0.02, 0.03, lipT + 0.02, M.stoneDark, px, y + wallH + 0.015, z1 - lipT / 2, { cast: false });
+    box(ctx.root, lipT + 0.02, 0.03, Math.max(0.05, d - lipT * 2), M.stoneDark, x0 + lipT / 2, y + wallH + 0.015, pz, { cast: false });
+    box(ctx.root, lipT + 0.02, 0.03, Math.max(0.05, d - lipT * 2), M.stoneDark, x1 - lipT / 2, y + wallH + 0.015, pz, { cast: false });
+
+    const rnd = makeRng(Math.round(px * 71 + pz * 37) + 17);
+    const alongX = w >= d;
+    const span = alongX ? w - 0.26 : d - 0.26;
+    const count = Math.max(4, Math.round(span * 2.8));
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5) / count - 0.5;
+      const bx = px + (alongX ? t * span : (rnd() - 0.5) * Math.max(0.04, w - 0.24));
+      const bz = pz + (alongX ? (rnd() - 0.5) * Math.max(0.04, d - 0.24) : t * span);
+      addRealisticBush(ctx, bx, y + 0.58 + rnd() * 0.06, bz, 0.22 + rnd() * 0.05, 0.44 + rnd() * 0.14, 1000 + Math.round(bx * 31 + bz * 17) + i, i % 2 ? "green" : "blossom", 14);
+      if (i % 2 === 0) {
+        for (let k = 0; k < 2; k++) {
+          ball(ctx.root, 0.036, i % 4 === 0 ? M.petalRose : M.petalWhite, bx + (rnd() - 0.5) * 0.14, y + 0.72 + rnd() * 0.16, bz + (rnd() - 0.5) * 0.14, { seg: 7, cast: false });
+        }
       }
     }
-    ctx.world.box(px - w / 2, px + w / 2, pz - d / 2, pz + d / 2, F2, F2 + 0.7, "terrace planter wall");
-  }
-  // floor-level warm LED strip along the lounge and the jhula deck edges
+    ctx.world.box(x0, x1, z0, z1, F2, F2 + 0.72, "terrace planter wall");
+  };
+
+  // West planter hugging the west parapet inner face (bayW0 = -5.916), zero overhang outside wall!
+  addPlanterWall(bayW0, bayW0 + 0.54, bayZNorth + 0.12, bayZSouth - 0.56);
+  // East planter extending flush to the mumty / terrace doorway wall (bayMumtyW = -0.710)!
+  addPlanterWall(bayMumtyW - 0.54, bayMumtyW, bayZNorth + 0.05, hz(36) - 0.05);
+  // South border planters flanking the jhula viewpoint, extending cleanly from west parapet to mumty/doorway wall
+  addPlanterWall(bayW0, -4.15, bayZSouth - 0.54, bayZSouth);
+  addPlanterWall(-2.55, bayMumtyW, bayZSouth - 0.54, bayZSouth);
+
+  // Floor-level warm LED strips neatly framing the lounge and deck edges
   for (const [fx, fz, w, d] of [
     [4.05, 1.05, 3.4, 0.03],
-    [jx, jz - 2.36, 4.4, 0.03],
-    [jx, jz + 2.36, 4.4, 0.03],
+    [jx, jz - deckD / 2 - 0.06, deckW - 0.2, 0.03],
+    [jx, jz + deckD / 2 + 0.06, deckW - 0.2, 0.03],
   ] as [number, number, number, number][]) {
     box(ctx.root, w, 0.02, d, M.charcoal, fx, y + 0.01, fz, { cast: false });
     box(ctx.root, w - 0.1, 0.012, 0.018, materialCache.ledWarm, fx, y + 0.026, fz, { cast: false, receive: false });
@@ -1070,7 +1123,24 @@ function buildTerrace(ctx: Ctx) {
   const wz = hz(9.6);
   box(ctx.root, 2.6, 0.5, 1.3, M.stone, wx, y + 0.25, wz, { cast: true });
   box(ctx.root, 2.3, 0.06, 1.0, M.stoneDark, wx, y + 0.49, wz, { cast: false });
-  const pond = planeMesh(ctx.root, 2.2, 0.9, M.water, wx, y + 0.51, wz, -Math.PI / 2);
+  // Subtle planar reflection layer beneath flow-map distorted water for a real reflecting pool.
+  addPlanarMirror(ctx, ctx.root, new THREE.PlaneGeometry(2.18, 0.88), [wx, y + 0.502, wz], [-Math.PI / 2, 0, 0], {
+    size: 256,
+    tint: 0x4b7480,
+    floorY: F2,
+    maxDist: 10.5,
+    name: "terrace-pool-planar-reflection",
+  });
+  const pond = planeMesh(
+    ctx.root,
+    2.2,
+    0.9,
+    createFlowWaterMaterial({ deep: 0x0d3642, shallow: 0x307a84, speed: 0.85, scale: 2.8, opacity: 0.58 }),
+    wx,
+    y + 0.515,
+    wz,
+    -Math.PI / 2,
+  );
   pond.name = "terrace reflecting pool";
   // three stacked slate spill stones
   for (let i = 0; i < 3; i++) {
@@ -1169,13 +1239,13 @@ function neighbourVilla(
   box(ctx.root, 2.9, 0.11, 0.5, M.stone, xc + bodyW * 0.06, 0.08, zc + bodyD / 2 + 1.1, { cast: false });
   ctx.world.box(xc - bodyW / 2, xc + bodyW / 2, zc - bodyD / 2, zc + bodyD / 2, 0, h, "neighbour house");
   // side mass
-  box(ctx.root, bodyW * 0.36, h * 0.72, bodyD * 0.7, accent, xc + bodyW * 0.64, h * 0.36 + 0.25, zc - 1.5, { cast: true });
+  box(ctx.root, bodyW * 0.36, h * 0.72, bodyD * 0.7, accent, xc + bodyW * 0.64, h * 0.36 + 0.25, zc - 1.5, { cast: false });
   const sideX = xc + bodyW * 0.64;
   ctx.world.box(sideX - bodyW * 0.18, sideX + bodyW * 0.18, zc - 1.5 - bodyD * 0.35, zc - 1.5 + bodyD * 0.35, 0, h * 0.72, "neighbour wing");
   // a couple of garden trees and clipped shrubs
   tree(ctx, xc - halfW + 1.7, frontZ - 4.8, 0.95, "neem", false);
   tree(ctx, xc + halfW - 1.8, frontZ - 6.2, 1.0, "mango", false);
-  for (let i = 0; i < 5; i++) ball(ctx.root, 0.42, M.hedge, x0 + 1.2 + i * (2 * halfW - 2.4) / 4, 0.38, frontZ - 0.55, { sy: 0.72, sx: 1.1, seg: 10, cast: false });
+  for (let i = 0; i < 5; i++) addRealisticBush(ctx, x0 + 1.2 + i * (2 * halfW - 2.4) / 4, 0.48, frontZ - 0.55, 0.48, 0.62, 1100 + i, "dark", 18);
   // roof-top solar water heater silhouette + a rain-water tank makes the skyline feel inhabited
   cyl(ctx.root, 0.55, 0.55, 1.1, M.steel, xc + bodyW * 0.25, h + 1.2, zc - bodyD * 0.2, { seg: 18, cast: false });
   tubeLocal(ctx.root, [xc + bodyW * 0.25, h + 0.9, zc - bodyD * 0.2], [xc + bodyW * 0.25 + 1.3, h + 1.75, zc - bodyD * 0.2 + 0.2], 0.03, M.steel);
@@ -1185,8 +1255,8 @@ function neighbourVilla(
 function parkAndClub(ctx: Ctx) {
   const G = groundMats();
   const M = ctx.mats;
-  // park lawn across the avenue
-  plane(ctx, G.lawn, -32, 2.5, WALK_S1 + 0.06, 45, 0.018);
+  // park lawn across the avenue (extending smoothly around the mountain base)
+  plane(ctx, G.lawn, -48, 2.5, WALK_S1 + 0.06, 46, 0.018);
   plane(ctx, G.lawnDark, 2.5, 6, WALK_S1 + 0.06, 27, 0.019);
   // pale gravel promenade winding through the park
   steppingPath(ctx, [
@@ -1206,7 +1276,14 @@ function parkAndClub(ctx: Ctx) {
   const fx = -13.6;
   const fz = 30.2;
   cyl(ctx.root, 2.35, 2.45, 0.42, M.stone, fx, 0.21, fz, { seg: 44 });
-  cyl(ctx.root, 2.15, 2.15, 0.035, M.water, fx, 0.4, fz, { seg: 44, cast: false });
+  const parkWater = new THREE.Mesh(
+    new THREE.CircleGeometry(2.15, 36),
+    createFlowWaterMaterial({ deep: 0x0e4452, shallow: 0x3c919e, speed: 1.1, scale: 3.4, opacity: 0.88, circularFade: true }),
+  );
+  parkWater.rotation.x = -Math.PI / 2;
+  parkWater.position.set(fx, 0.41, fz);
+  parkWater.name = "park-fountain-flow-water";
+  ctx.root.add(parkWater);
   cyl(ctx.root, 0.24, 0.34, 1.35, M.stone, fx, 0.72, fz, { seg: 26 });
   cyl(ctx.root, 0.9, 0.9, 0.12, M.stone, fx, 1.44, fz, { seg: 34 });
   cyl(ctx.root, 0.05, 0.05, 0.65, M.brassDark, fx, 1.8, fz, { seg: 12 });
@@ -1234,11 +1311,13 @@ function parkAndClub(ctx: Ctx) {
     for (const s of [-1, 1]) box(g, 0.08, 0.42, 0.42, M.iron, s * 0.62, 0.21, 0, { cast: true });
     ctx.world.box(bx - 0.95, bx + 0.95, bz - 0.45, bz + 0.45, 0, 0.85, "park bench");
   }
-  // park trees and flower drifts
-  tree(ctx, -24, 38.5, 1.25, "neem", false);
+  // Scenic mountain, multi-tier waterfall, real physics splashes, and winding stream flowing out of town
+  buildParkMountainAndWaterfall(ctx);
+  // park trees and flower drifts (re-positioned clear of the mountain & waterfall shore)
+  tree(ctx, -22.8, 43.2, 1.25, "neem", false);
   tree(ctx, -9.5, 41, 1.3, "mango", false);
   tree(ctx, -2.7, 39.5, 1.05, "frangipani", false);
-  tree(ctx, -27, 25, 1.0, "ashoka", false);
+  tree(ctx, -21.8, 25.2, 1.0, "ashoka", false);
   flowerBed(ctx, -30, -17, 41.5, 43.2, PALETTES.mixed, 22, 14, 0.5);
   flowerBed(ctx, -8.4, -2.8, 43.4, 44.6, PALETTES.marigold, 23, 16, 0.45);
   flowerBed(ctx, -16.6, -10.6, WALK_S1 + 1.95, WALK_S1 + 3.15, PALETTES.rose, 24, 16, 0.5);
@@ -1277,7 +1356,9 @@ function parkAndClub(ctx: Ctx) {
   const pZ0 = WALK_S1 + 0.55;
   const pZ1 = pZ0 + 3.7;
   box(ctx.root, pX1 - pX0 + 0.7, 0.22, pZ1 - pZ0 + 0.7, M.linenWhite, (pX0 + pX1) / 2, 0.11, (pZ0 + pZ1) / 2, { cast: false });
-  const water = plane(ctx, M.water, pX0, pX1, pZ0, pZ1, 0.235);
+  const poolWater = createFlowWaterMaterial({ deep: 0x0a5b75, shallow: 0x38aec4, speed: 0.95, scale: 5.5, opacity: 0.86 });
+  const water = plane(ctx, poolWater, pX0, pX1, pZ0, pZ1, 0.235);
+  water.name = "clubhouse-pool-flow-water";
   water.receiveShadow = true;
   ctx.world.box(pX0 - 0.1, pX1 + 0.1, pZ0 - 0.1, pZ1 + 0.1, 0, 0.35, "pool");
   // lane lines in the pool
@@ -1347,14 +1428,20 @@ export function buildSite(ctx: Ctx) {
   ] as [number, number, string, number][]) {
     tree(ctx, tx0, tz0, sc, kind as "neem" | "ashoka" | "mango" | "frangipani", false);
   }
-  // Low hedge and society wall closing the park horizon.
-  for (let i = 0; i < 54; i++) {
-    const hxp = -54 + i * 2.05;
-    if (hxp > -3.4 && hxp < 6) continue;
-    ball(ctx.root, 0.66, M.hedge, hxp, 0.38, 45.8, { sx: 1.25, sy: 0.72, sz: 1.0, seg: 8, cast: false });
+  // Low hedge and society wall closing the park horizon, with a stone culvert opening at x = -31.8..-26.6
+  // so the mountain waterfall stream flows cleanly beneath an arch bridge out of town!
+  for (let i = 0; i < 42; i++) {
+    const hxp = -54 + i * 2.65;
+    if ((hxp > -3.4 && hxp < 6) || (hxp > -32.8 && hxp < -26.0)) continue;
+    addRealisticBush(ctx, hxp, 0.52, 45.8, 0.62, 0.78, 1200 + i, "dark", 18);
   }
-  box(ctx.root, 110, 1.25, 0.28, M.exterior, 0, 0.62, 46.2, { cast: false });
-  ctx.world.box(-55, 55, 46.0, 46.4, 0, 1.3, "society wall");
+  // West wall (-55 .. -31.8) + stone culvert arch (-31.8 .. -26.6) + East wall (-26.6 .. 55)
+  box(ctx.root, 23.2, 1.25, 0.28, M.exterior, -43.4, 0.62, 46.2, { cast: false });
+  box(ctx.root, 81.6, 1.25, 0.28, M.exterior, 14.2, 0.62, 46.2, { cast: false });
+  for (const cx0 of [-31.8, -26.6]) box(ctx.root, 0.65, 1.45, 0.55, M.stoneDark, cx0, 0.72, 46.2, { cast: false });
+  box(ctx.root, 5.8, 0.36, 0.48, M.stone, -29.2, 1.28, 46.2, { cast: false });
+  ctx.world.box(-55, -31.5, 46.0, 46.4, 0, 1.3, "society wall");
+  ctx.world.box(-26.9, 55, 46.0, 46.4, 0, 1.3, "society wall");
   // Cheap far-distance massing behind the neighbouring plots.
   for (let i = 0; i < 12; i++) {
     const bx = -52 + i * 9.6;
@@ -1391,7 +1478,7 @@ export function buildSite(ctx: Ctx) {
   // a pair of clipped pots flanking the gateway, clear of the opening
   for (const px of [sx(25.1), sx(36.9)]) {
     cyl(ctx.root, 0.24, 0.19, 0.44, M.stoneDark, px, 0.22, PZ1 - 0.5, { seg: 20 });
-    ball(ctx.root, 0.3, M.hedge, px, 0.62, PZ1 - 0.5, { sy: 0.85, seg: 14 });
+    addRealisticBush(ctx, px, 0.68, PZ1 - 0.5, 0.32, 0.58, 1300 + Math.round(px), "green", 18);
     ctx.world.box(px - 0.26, px + 0.26, PZ1 - 0.76, PZ1 - 0.24, 0, 0.9, "gate pot");
   }
   // site-level subtle cool fill from the sky reflected in the paving (no shadows, cheap)

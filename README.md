@@ -72,6 +72,6 @@ Import the `bnitant/PulseStream` repository in Vercel and use the Vite defaults 
 
 ### 3D house source and included features
 
-The house experience, plans, and tour engine are synchronized with `bnitant/3Dhouse` upstream commit `60c0515` (real material texture maps, dynamic day/night, weather and snow interactions, silent telescope viewing of planets and deep-sky objects, upgraded vehicles with visible cabins and underbodies, improved avenue, and the 26-track in-world tablet player). The app/entry point is intentionally kept as PulseStream’s so the house stays behind the third home-screen portal. House-only assets are under `src/assets`, core simulation modules are under `src/tour`, and UI components are under `src/house3d`. Third-party asset credits and licenses are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
+The house experience, plans, and tour engine are synchronized with `bnitant/3Dhouse` upstream commit `fb2e4f1` (updated house walkthrough and park scenery, waterfall ambience, realism controls, wizard-bedroom additions, detailed vehicle cabins and underbodies, and silent telescope viewing). The app/entry point is intentionally kept as PulseStream’s so the house stays behind the third home-screen portal. House-only assets are under `src/assets`, core simulation modules are under `src/tour`, and UI components are under `src/house3d`. Third-party asset credits and licenses are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
 
 The house bundles are lazy-loaded so the birthday home and call lobby do not download the 3D scene until the house is opened.

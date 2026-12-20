@@ -4,6 +4,8 @@ import type { Ctx } from "./context";
 import { balconyChair, curtains, loungeChair, pottedPlant, sofa } from "./furniture";
 import { TAU, ball, box, cyl, group, makeRng, materialCache, mesh, planeMesh, pointLight, rbox, textures } from "./lib";
 import { realTex } from "./realtex";
+import { addPlanarMirror } from "./realism";
+import { addRealisticBush } from "./bushSystem";
 
 /**
  * Finishing layer: photo frames, decorative lighting for the house, garden and
@@ -155,9 +157,9 @@ function gallery(ctx: Ctx, facing: Facing, wallAt: number, centre: number, y: nu
 }
 
 function buildPhotos(ctx: Ctx) {
-  // bedrooms (all four): three family frames on the wall shared with the ensuite
+  // The wizard bedroom has its own artwork; the other bedrooms keep their galleries.
   [GY, F1].forEach((base, fi) => {
-    gallery(ctx, "west", hx(15) - 0.09, -8.75, base + 1.55, [fi * 5, fi * 5 + 1, fi * 5 + 2]);
+    if (base === GY) gallery(ctx, "west", hx(15) - 0.09, -8.75, base + 1.55, [fi * 5, fi * 5 + 1, fi * 5 + 2]);
     gallery(ctx, "east", hx(25) + 0.09, -8.75, base + 1.55, [fi * 5 + 3, fi * 5 + 4, fi * 5 + 6]);
   });
   // living room: gallery beside the door + a single frame by the foyer arch
@@ -342,6 +344,7 @@ function buildHouseLighting(ctx: Ctx) {
   // bedrooms: crystal chandelier over the foot of each bed, with a warm pool of light
   for (const base of [GY, F1]) {
     for (const bx of [hx(7.5), hx(32.5)]) {
+      if (base === F1 && bx === hx(7.5)) continue;
       chandelier(ctx, bx, base + WALL_H, -9.35, 0.3, 0.55);
       pointLight(ctx.root, 0xffd9b0, 8.5, 6.5, bx, base + WALL_H - 0.75, -9.3);
     }
@@ -443,11 +446,18 @@ function buildGarageLighting(ctx: Ctx) {
 
 function buildLivingMirror(ctx: Ctx) {
   const M = ctx.mats;
-  // tall brass mirror fixed flat to the north wall, between the door and the ficus
+  // tall brass mirror fixed flat to the north wall, between the door and the ficus — real planar reflection
   const g = group(ctx.root, -1.95, GY + 1.3, hz(24) + 0.09);
   box(g, 0.9, 1.6, 0.006, materialCache.ledWarm, 0, 0, 0.003, { cast: false, receive: false });
   rbox(g, 0.86, 1.56, 0.03, M.brass, 0, 0, 0.018, 0.012, { cast: false });
-  box(g, 0.78, 1.48, 0.008, M.mirror, 0, 0, 0.036, { cast: false, receive: false });
+  addPlanarMirror(ctx, g, new THREE.PlaneGeometry(0.78, 1.48), [0, 0, 0.04], [0, 0, 0], {
+    size: 256,
+    tint: 0xc8cfd2,
+    floorY: GY,
+    maxDist: 8.5,
+    zone: [-6.1, -0.5, -4.6, 1.5],
+    name: "living-planar-mirror",
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -496,11 +506,12 @@ function buildBedroomBalconies(ctx: Ctx) {
     box(ctx.root, 0.24, 0.3, len - 0.5, M.stoneDark, px, F1 + 0.17, zc, {});
     box(ctx.root, 0.2, 0.02, len - 0.54, M.soil, px, F1 + 0.325, zc, { cast: false });
     const rnd = makeRng(s > 0 ? 71 : 37);
-    for (let i = 0; i < 16; i++) {
-      const pz = z0 + 0.42 + (i / 15) * (len - 0.84);
-      ball(ctx.root, 0.1 + rnd() * 0.04, i % 2 ? M.leaf : M.leafLight, px + (rnd() - 0.5) * 0.05, F1 + 0.4 + rnd() * 0.05, pz, { sy: 0.8, seg: 8, cast: false });
-      ball(ctx.root, 0.04, petals[i % petals.length], px + (rnd() - 0.5) * 0.12, F1 + 0.5 + rnd() * 0.06, pz + (rnd() - 0.5) * 0.1, { seg: 7, cast: false });
-      ball(ctx.root, 0.034, petals[(i + 2) % petals.length], px + (rnd() - 0.5) * 0.14, F1 + 0.47 + rnd() * 0.06, pz + (rnd() - 0.5) * 0.12, { seg: 7, cast: false });
+    // Dense realistic leafy balcony troughs with blossoms; sprays are globally batched.
+    for (let i = 0; i < 10; i++) {
+      const pz = z0 + 0.48 + (i / 9) * (len - 0.96);
+      addRealisticBush(ctx, px + (rnd() - 0.5) * 0.04, F1 + 0.47 + rnd() * 0.04, pz, 0.18 + rnd() * 0.045, 0.34 + rnd() * 0.08, (s > 0 ? 6100 : 6200) + i, "green", 12);
+      ball(ctx.root, 0.038, petals[i % petals.length], px + (rnd() - 0.5) * 0.14, F1 + 0.59 + rnd() * 0.05, pz + (rnd() - 0.5) * 0.12, { seg: 7, cast: false });
+      if (i % 2 === 0) ball(ctx.root, 0.032, petals[(i + 2) % petals.length], px + (rnd() - 0.5) * 0.14, F1 + 0.55 + rnd() * 0.05, pz + (rnd() - 0.5) * 0.12, { seg: 7, cast: false });
     }
     ctx.world.box(lo(px - 0.13, px + 0.13), hi(px - 0.13, px + 0.13), z0 + 0.25, z1 - 0.25, F1, F1 + 0.6, "balcony planter");
     // two chairs at the ends, facing the view, leaving the doorway clear
@@ -513,7 +524,7 @@ function buildBedroomBalconies(ctx: Ctx) {
     for (const pz of [hz(4) - 0.32, hz(10) + 0.32]) sconce(ctx, wallOut, F1 + 1.95, pz, s > 0 ? "east" : "west");
     // full-height drapes inside, tied back clear of the sliding door
     curtains(ctx, ctx.root, s * (hx(40) - 0.15), F1 + WALL_H - 0.14, (hz(4) + hz(10)) / 2, hz(10) - hz(4), Math.PI / 2, WALL_H - 0.18, 0.02, undefined, {
-      color: s < 0 ? 0x5d644d : 0x9b5a42,
+      color: s < 0 ? 0x63212b : 0x9b5a42,
       sheer: false,
       tieback: true,
       inwardSign: s < 0 ? 1 : -1,
@@ -806,300 +817,6 @@ function buildTerraceLounge(ctx: Ctx) {
   box(ctx.root, 0.14, 0.082, 0.008, M.charcoal, L.tablet.x, y + 0.477, L.tablet.z - 0.11, { rx: 0.37 });
 }
 
-/* ------------------------------------------------------------------ */
-/*  Bedroom 3 — "I love you R" keepsakes                               */
-/* ------------------------------------------------------------------ */
-
-const LOVE_TEXT = "I love you R";
-const LOVE_FACE = '"Cormorant Garamond", Georgia, "Times New Roman", serif';
-
-function heartPath(g: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
-  g.beginPath();
-  g.moveTo(cx, cy + s * 0.9);
-  g.bezierCurveTo(cx - s * 1.25, cy + s * 0.1, cx - s * 0.75, cy - s * 0.95, cx, cy - s * 0.3);
-  g.bezierCurveTo(cx + s * 0.75, cy - s * 0.95, cx + s * 1.25, cy + s * 0.1, cx, cy + s * 0.9);
-  g.closePath();
-}
-
-/** The 💕 pair: one heart with a smaller one tucked up to its right. */
-function twoHearts(g: CanvasRenderingContext2D, cx: number, cy: number, s: number, paint: () => void) {
-  heartPath(g, cx, cy, s);
-  paint();
-  g.save();
-  g.translate(cx + s * 1.3, cy - s * 0.85);
-  g.rotate(0.3);
-  heartPath(g, 0, 0, s * 0.62);
-  paint();
-  g.restore();
-}
-
-/** One centred line: the words followed by the two hearts. Shrinks to fit `maxW`. */
-function loveLine(
-  g: CanvasRenderingContext2D,
-  text: string,
-  cx: number,
-  baseline: number,
-  px: number,
-  maxW: number,
-  paintText: (text: string, x: number, y: number) => void,
-  paintHeart: () => void,
-) {
-  let size = px;
-  let tw = 0;
-  let total = 0;
-  for (let i = 0; i < 24; i++) {
-    g.font = `italic 400 ${size}px ${LOVE_FACE}`;
-    tw = g.measureText(text).width;
-    total = tw + size * 0.24 + size * 0.2 * 2.9;
-    if (total <= maxW) break;
-    size *= 0.95;
-  }
-  g.textAlign = "left";
-  g.textBaseline = "alphabetic";
-  const x0 = cx - total / 2;
-  paintText(text, x0, baseline);
-  twoHearts(g, x0 + tw + size * 0.24 + size * 0.2, baseline - size * 0.27, size * 0.2, paintHeart);
-}
-
-/** Canvas texture that repaints once the script face has loaded. */
-function loveTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
-  const paint = () => {
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, w, h);
-    g.shadowBlur = 0;
-    g.shadowColor = "transparent";
-    g.setLineDash([]);
-    draw(g, w, h);
-  };
-  paint();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  document.fonts
-    ?.load(`italic 400 64px "Cormorant Garamond"`)
-    .then(() => {
-      paint();
-      tex.needsUpdate = true;
-    })
-    .catch(() => undefined);
-  return tex;
-}
-
-function buildLoveNotes(ctx: Ctx) {
-  const M = ctx.mats;
-  const B = F1;
-  const bx = hx(7.5); // bed centre line
-  const eastFace = hx(15) - 0.09; // bedroom face of the wall shared with Bath 3 (faces west)
-
-  /* 1 · neon script on the dark fluted panel above the headboard */
-  const neonTex = loveTexture(1280, 400, (g, w, h) => {
-    loveLine(
-      g,
-      LOVE_TEXT,
-      w / 2,
-      h * 0.66,
-      196,
-      w * 0.9,
-      (text, x, y) => {
-        g.shadowColor = "#ff2f86";
-        g.shadowBlur = 44;
-        g.fillStyle = "#ff5fa2";
-        g.fillText(text, x, y);
-        g.fillText(text, x, y);
-        g.shadowColor = "#ff9cc8";
-        g.shadowBlur = 9;
-        g.fillStyle = "#fff2f8";
-        g.fillText(text, x, y);
-      },
-      () => {
-        g.lineJoin = "round";
-        g.shadowColor = "#ff2f86";
-        g.shadowBlur = 40;
-        g.strokeStyle = "#ff5fa2";
-        g.lineWidth = 11;
-        g.stroke();
-        g.stroke();
-        g.shadowColor = "#ff9cc8";
-        g.shadowBlur = 8;
-        g.strokeStyle = "#fff2f8";
-        g.lineWidth = 4;
-        g.stroke();
-      },
-    );
-  });
-  const neonMat = new THREE.MeshBasicMaterial({ map: neonTex, transparent: true, toneMapped: false, depthWrite: false });
-  for (const dx of [-0.92, 0.92]) for (const dy of [-0.22, 0.22]) {
-    cyl(ctx.root, 0.008, 0.008, 0.04, M.brass, bx + dx, B + 1.94 + dy, -11.656, { rx: Math.PI / 2, seg: 8, cast: false });
-  }
-  planeMesh(ctx.root, 2.0, 0.625, neonMat, bx, B + 1.94, -11.634).renderOrder = 3;
-  pointLight(ctx.root, 0xff6aa8, 1.5, 3.4, bx, B + 1.9, -11.25, 2);
-
-  /* 2 · carved and gilded into the wall, between the bath door and the family photos */
-  const carvedTex = loveTexture(600, 800, (g, w, h) => {
-    g.fillStyle = "#e7dfd0";
-    g.fillRect(0, 0, w, h);
-    const rnd = makeRng(207);
-    for (let i = 0; i < 9; i++) {
-      g.strokeStyle = `rgba(150,132,104,${0.05 + rnd() * 0.07})`;
-      g.lineWidth = 1 + rnd() * 2.5;
-      g.beginPath();
-      const y0 = rnd() * h;
-      g.moveTo(-10, y0);
-      g.bezierCurveTo(w * 0.3, y0 + (rnd() - 0.5) * 220, w * 0.7, y0 + (rnd() - 0.5) * 220, w + 10, y0 + (rnd() - 0.5) * 160);
-      g.stroke();
-    }
-    // every mark is cut three times: shadowed upper edge, lit lower edge, gold leaf in the groove
-    const cut = (paint: (fill: string) => void) => {
-      g.save();
-      g.translate(-2.5, -2.5);
-      paint("#6b5539");
-      g.translate(5, 5);
-      paint("#fffaf0");
-      g.restore();
-      paint("#b08a4a");
-    };
-    cut((col) => {
-      g.strokeStyle = col;
-      g.lineWidth = 4;
-      g.strokeRect(34, 34, w - 68, h - 68);
-      g.lineWidth = 2;
-      for (const y of [208, 648]) {
-        g.beginPath();
-        g.moveTo(w / 2 - 120, y);
-        g.lineTo(w / 2 + 120, y);
-        g.stroke();
-      }
-    });
-    cut((col) => {
-      g.fillStyle = col;
-      g.textBaseline = "alphabetic";
-      g.textAlign = "center";
-      g.font = `italic 400 124px ${LOVE_FACE}`;
-      g.fillText("I love you", w / 2, 372);
-    });
-    cut((col) => {
-      loveLine(
-        g,
-        "R",
-        w / 2,
-        590,
-        250,
-        w * 0.8,
-        (text, x, y) => {
-          g.fillStyle = col;
-          g.fillText(text, x, y);
-        },
-        () => {
-          g.fillStyle = col;
-          g.fill();
-        },
-      );
-    });
-  });
-  const carve = group(ctx.root, eastFace, B + 1.5, -9.98, yawOf("west"));
-  for (const s of [-1, 1]) {
-    box(carve, 0.74, 0.04, 0.03, M.plasterBright, 0, s * 0.45, 0.015, { cast: false });
-    box(carve, 0.04, 0.94, 0.03, M.plasterBright, s * 0.35, 0, 0.015, { cast: false });
-  }
-  box(carve, 0.66, 0.86, 0.008, M.stone, 0, 0, 0.004, { cast: false });
-  planeMesh(carve, 0.645, 0.86, new THREE.MeshStandardMaterial({ map: carvedTex, roughness: 0.7, envMapIntensity: 0.3 }), 0, 0, 0.0092);
-
-  /* 3 · framed print with its own picture light, at the south end of the same wall */
-  const printTex = loveTexture(512, 640, (g, w, h) => {
-    const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "#fdf1f2");
-    bg.addColorStop(1, "#f5dde2");
-    g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
-    for (const [bx0, by0, r, a] of [
-      [120, 150, 190, 0.2],
-      [400, 470, 220, 0.18],
-      [260, 320, 260, 0.1],
-    ]) {
-      const wash = g.createRadialGradient(bx0, by0, 4, bx0, by0, r);
-      wash.addColorStop(0, `rgba(232,128,160,${a})`);
-      wash.addColorStop(1, "rgba(232,128,160,0)");
-      g.fillStyle = wash;
-      g.fillRect(0, 0, w, h);
-    }
-    g.fillStyle = "#a8324f";
-    g.textAlign = "center";
-    g.textBaseline = "alphabetic";
-    g.font = `italic 400 132px ${LOVE_FACE}`;
-    g.fillText("I love", w / 2, 220);
-    g.fillText("you", w / 2, 350);
-    loveLine(
-      g,
-      "R",
-      w / 2,
-      540,
-      210,
-      w * 0.8,
-      (text, x, y) => {
-        g.fillStyle = "#a8324f";
-        g.fillText(text, x, y);
-      },
-      () => {
-        g.fillStyle = "#d9486e";
-        g.fill();
-      },
-    );
-  });
-  const printMat = new THREE.MeshStandardMaterial({ map: printTex, roughness: 0.6, envMapIntensity: 0.3 });
-  const fr = group(ctx.root, eastFace, B + 1.5, -7.56, yawOf("west"));
-  box(fr, 0.5, 0.62, 0.035, M.brass, 0, 0, 0.0175, { cast: false });
-  box(fr, 0.45, 0.57, 0.008, M.linenWhite, 0, 0, 0.037, { cast: false });
-  planeMesh(fr, 0.4, 0.5, printMat, 0, 0, 0.0425);
-  box(fr, 0.3, 0.022, 0.022, M.brass, 0, 0.4, 0.11, { cast: false });
-  box(fr, 0.28, 0.008, 0.014, materialCache.ledWarm, 0, 0.386, 0.11, { cast: false, receive: false });
-  for (const s of [-1, 1]) box(fr, 0.012, 0.012, 0.11, M.brass, s * 0.1, 0.4, 0.055, { cast: false });
-
-  /* 4 · a small easel frame on each nightstand, turned towards the pillows */
-  for (const s of [-1, 1]) {
-    const f = group(ctx.root, bx + s * 1.33, B + 0.67, -11.24, -s * 0.45);
-    const lean = group(f);
-    lean.rotation.x = -0.2;
-    box(lean, 0.15, 0.19, 0.014, M.brass, 0, 0.095, 0, { cast: true });
-    planeMesh(lean, 0.118, 0.148, printMat, 0, 0.095, 0.0078);
-    box(f, 0.02, 0.15, 0.012, M.brassDark, 0, 0.07, -0.055, { rx: 0.35, cast: false });
-  }
-
-  /* 5 · embroidered lumbar cushion on the bench at the foot of the bed */
-  const cushionTex = loveTexture(512, 256, (g, w, h) => {
-    g.fillStyle = "#e8c9cb";
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = "#b5475f";
-    g.lineWidth = 3;
-    g.setLineDash([12, 9]);
-    g.strokeRect(16, 16, w - 32, h - 32);
-    g.setLineDash([]);
-    loveLine(
-      g,
-      LOVE_TEXT,
-      w / 2,
-      h * 0.63,
-      96,
-      w * 0.84,
-      (text, x, y) => {
-        g.fillStyle = "#a8324f";
-        g.fillText(text, x, y);
-      },
-      () => {
-        g.fillStyle = "#c93c62";
-        g.fill();
-      },
-    );
-  });
-  const blush = new THREE.MeshStandardMaterial({ color: 0xe8c9cb, roughness: 0.95, envMapIntensity: 0.3 });
-  const cg = group(ctx.root, bx + 0.02, B + 0.565, -9.38, 0.06);
-  rbox(cg, 0.54, 0.13, 0.3, blush, 0, 0.066, 0, 0.055);
-  planeMesh(cg, 0.38, 0.19, new THREE.MeshStandardMaterial({ map: cushionTex, roughness: 0.95, envMapIntensity: 0.3 }), 0, 0.1335, 0, -Math.PI / 2);
-}
-
 export function buildLuxury(ctx: Ctx) {
   buildPhotos(ctx);
   buildHouseName(ctx);
@@ -1111,7 +828,6 @@ export function buildLuxury(ctx: Ctx) {
   buildLivingMirror(ctx);
   buildBedroomBalconies(ctx);
   buildBedroomBalconyRoofs(ctx);
-  buildLoveNotes(ctx);
   buildTerraceLounge(ctx);
   buildTerraceTelescope(ctx);
 }
@@ -1385,8 +1101,8 @@ function buildTelevisions(ctx: Ctx) {
   // Bedroom south walls inner face: hz(16) - 0.09 = -7.1004, facing north (yaw = Math.PI)
   const bedWallZ = hz(16) - 0.09;
   for (const base of [GY, F1]) {
-    // Bedroom 1 & 3 (west rooms): centered neatly east of door D5/D11
-    television(ctx, -2.56, base + 1.52, bedWallZ, Math.PI, 1.04, 0.58, base === GY ? 0 : 2, true);
+    // The wizard bedroom has no television.
+    if (base === GY) television(ctx, -2.56, base + 1.52, bedWallZ, Math.PI, 1.04, 0.58, 0, true);
     // Bedroom 2 & 4 (east rooms): centered neatly between door D6/D12 and east wardrobe
     television(ctx, 4.73, base + 1.52, bedWallZ, Math.PI, 0.98, 0.56, base === GY ? 1 : 3, true);
   }

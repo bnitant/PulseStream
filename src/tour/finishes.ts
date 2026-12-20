@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { proceduralHeight, type SurfaceKind } from "./proceduralTextures";
 import type { Ctx } from "./context";
 import { box, cyl, group, materialCache, mesh, planeMesh, textures } from "./lib";
 import { realTex } from "./realtex";
@@ -63,6 +64,11 @@ export function floorMat(key: string): THREE.MeshStandardMaterial {
       mat.map = textures.stoneFloor();
       mat.color.set(0x8a8a8a);
   }
+  const dKind: SurfaceKind = key.startsWith("oak") ? "wood" : key === "carpetCharcoal" ? "weave" : "plaster";
+  const dRep: [number, number] = key === "carpetCharcoal" ? [10, 10] : mat.map ? [mat.map.repeat.x, mat.map.repeat.y] : [2, 2];
+  mat.displacementMap = proceduralHeight(dKind, dRep);
+  mat.displacementScale = key.startsWith("oak") ? 0.008 : key === "carpetCharcoal" ? 0.009 : 0.006;
+  mat.displacementBias = -mat.displacementScale;
   cache.set(key, mat);
   return mat;
 }
@@ -80,7 +86,7 @@ export function finishFloor(
 ) {
   const m = mesh(
     ctx.root,
-    new THREE.PlaneGeometry(xMax - xMin, zMax - zMin),
+    new THREE.PlaneGeometry(xMax - xMin, zMax - zMin, Math.max(1, Math.min(10, Math.ceil((xMax - xMin) / 0.65))), Math.max(1, Math.min(10, Math.ceil((zMax - zMin) / 0.65)))),
     floorMat(key),
     (xMin + xMax) / 2,
     yTop + 0.013,

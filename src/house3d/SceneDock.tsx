@@ -9,6 +9,7 @@ export interface DockState {
   highQuality: boolean;
   rain: boolean;
   snow: boolean;
+  realism: boolean;
 }
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
   onQuality: (high: boolean) => void;
   onRain: (on: boolean) => void;
   onSnow: (on: boolean) => void;
+  onRealism: (on: boolean) => void;
   onReset: () => void;
   onSnapshot: () => void;
   onLook: () => void;
@@ -79,8 +81,8 @@ function Slider({
   );
 }
 
-export default function SceneDock({ state, locked, coarse, onMode, onAdjust, onFeel, onQuality, onRain, onSnow, onReset, onSnapshot, onLook }: Props) {
-  const { mode, adjust, feel, highQuality, rain, snow } = state;
+export default function SceneDock({ state, locked, coarse, onMode, onAdjust, onFeel, onQuality, onRain, onSnow, onRealism, onReset, onSnapshot, onLook }: Props) {
+  const { mode, adjust, feel, highQuality, rain, snow, realism } = state;
   return (
     <aside
       aria-label="Scene controls"
@@ -142,6 +144,11 @@ export default function SceneDock({ state, locked, coarse, onMode, onAdjust, onF
           <button onClick={() => onSnow(!snow)} aria-pressed={snow}
             className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[9px] font-semibold uppercase tracking-[0.12em] transition ${snow ? "border-[#cfe8ff]/60 bg-white/18 text-white" : "border-white/12 bg-white/4 text-[#e8dcc6]/75 hover:bg-white/10"}`}>
             <Snowflake size={14} /> Snow {snow ? "on" : "off"}
+          </button>
+          <button onClick={() => onRealism(!realism)} aria-pressed={realism}
+            title="Toggle house-wide planar mirrors, flow water, GPU particles, contact AO, edge wear, splatting & subsurface scattering"
+            className={`col-span-2 flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[9px] font-semibold uppercase tracking-[0.12em] transition ${realism ? "border-[#e9c78f]/55 bg-[#e9c78f]/18 text-[#f8e4c0]" : "border-white/12 bg-white/4 text-[#e8dcc6]/70 hover:bg-white/10"}`}>
+            <Aperture size={14} /> Realism FX {realism ? "on" : "off"}
           </button>
         </div>
 

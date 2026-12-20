@@ -62,7 +62,7 @@ export interface EngineCallbacks {
   onHud?: (label: string) => void;
   onStep?: (running: boolean, surface: StepSurface) => void;
   onBump?: (strength: number) => void;
-  onAmbience?: (fireProximity: number, outdoorFactor: number) => void;
+  onAmbience?: (fireProximity: number, outdoorFactor: number, waterfallProximity: number) => void;
 }
 
 /** Live movement / camera preferences driven by the on-screen dock. */
@@ -514,6 +514,10 @@ export class TourEngine {
 
   setSnow(on: boolean) { this.built.setSnow(on); }
 
+  setRealism(on: boolean) { this.built.setRealism(on); }
+
+  getRealism() { return this.built.getRealism(); }
+
   getSnow() { return this.built.getSnow(); }
 
   getTimeOfDay(): DayMode {
@@ -912,7 +916,10 @@ export class TourEngine {
         p.z > hz(0) - 0.05 &&
         p.z < hz(44) + 0.05 &&
         !(p.feetY > F1 - 0.45 && p.x > hx(18) && p.x < hx(26) && p.z > hz(36));
-      this.cb.onAmbience?.(fireProx * fireProx, indoors ? 0.25 : 1.0);
+      const wfDist = Math.hypot(p.x + 27.2, p.feetY - 1.5, p.z - 35.8);
+      const streamDist = Math.hypot(p.x + 26.2, p.feetY, p.z - 42.0);
+      const wfProx = Math.max(clamp(1 - wfDist / 38, 0, 1), clamp(1 - streamDist / 26, 0, 1) * 0.72);
+      this.cb.onAmbience?.(fireProx * fireProx, indoors ? 0.25 : 1.0, wfProx * wfProx);
     } else {
       // cinematic arrival: a slow lateral drift on the avenue, looking into the plot
       const a = t * 0.052;
@@ -924,6 +931,9 @@ export class TourEngine {
       this.built.update(t, dt, 1e6, 0, 1e6);
     }
 
+    // Portal/room occlusion culling: hide occluded interior detail for exterior views.
+    this.built.setOcclusionView(this.camera);
+
     this.shadowClock += dt;
     // Pace drawing, not input: short key presses must still move the walker on a slow GPU.
     if (this.gpuFence) {
@@ -931,7 +941,7 @@ export class TourEngine {
       gl.deleteSync(this.gpuFence);
       this.gpuFence = null;
     }
-    if (this.shadowClock >= (this.softwareGL ? 1.2 : 0.2)) {
+    if (this.shadowClock >= (this.softwareGL ? 1.6 : 0.9)) {
       this.shadowClock = 0;
       this.renderer.shadowMap.needsUpdate = true;
     }

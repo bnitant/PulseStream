@@ -40,6 +40,11 @@ export interface TelescopeRig {
   floor: number;
 }
 
+export interface RealismEffectsController {
+  setEnabled(on: boolean): void;
+  isEnabled(): boolean;
+}
+
 export interface Ctx {
   world: CollisionWorld;
   mats: Mats;
@@ -52,6 +57,8 @@ export interface Ctx {
   skyEnv?: THREE.Texture;
   sfx?: SoundHooks;
   isNight?: () => boolean;
+  /** House-wide realism effects controller (planar reflections, AO, particles, flow water, shaders). */
+  realism?: RealismEffectsController;
 }
 
 export type Vec3 = [number, number, number];

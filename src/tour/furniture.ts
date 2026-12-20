@@ -1,19 +1,19 @@
 import * as THREE from "three";
 import type { Ctx } from "./context";
 import {
-  TAU,
   ball,
   box,
   clamp,
   cyl,
   group,
-  makeRng,
-  materialCache,
   mesh,
   planeMesh,
   rbox,
   textures,
 } from "./lib";
+import { buildPottedBotanical } from "./botany";
+import { applySubsurface, applyTextureSplatting } from "./realism";
+import { realTex } from "./realtex";
 
 type M = THREE.Material;
 
@@ -35,9 +35,10 @@ export function rug(
 ) {
   const m = new THREE.MeshStandardMaterial({
     map: textures.rug(colors[0], colors[1], colors[2], style),
-    roughness: 1,
-    envMapIntensity: 0.2,
+    roughness: 0.98,
+    envMapIntensity: 0.22,
   });
+  applyTextureSplatting(m, realTex.fabric([4, 4]), { tintB: 0xdfd3be, scaleB: [1.2, 1.2], maskScale: 0.7, strength: 0.28, tag: "rug" });
   const mesh = planeMesh(ctx.root, w, d, m, x, y + 0.012, z, -Math.PI / 2, 0, ry);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
@@ -348,56 +349,7 @@ export function pottedPlant(
   potMat: M = ctx.mats.stone,
   style = 0,
 ) {
-  const g = group(parent, x, y, z);
-  g.scale.setScalar(scale);
-  const rnd = makeRng(30 + Math.round(x * 100 + z * 31));
-  cyl(g, 0.17, 0.12, 0.32, potMat, 0, 0.16, 0, { seg: 20 });
-  cyl(g, 0.155, 0.155, 0.02, ctx.mats.soil, 0, 0.32, 0, { seg: 20, cast: false });
-  if (style === 0) {
-    // broad-leaf ficus / rubber plant
-    cyl(g, 0.02, 0.028, 0.9, ctx.mats.bark, 0, 0.75, 0, { seg: 8 });
-    for (let i = 0; i < 9; i++) {
-      const a = i * 1.8;
-      const h = 0.55 + i * 0.075;
-      const leaf = ball(g, 0.16, i % 3 === 0 ? ctx.mats.leafLight : ctx.mats.leaf, Math.cos(a) * 0.18, h, Math.sin(a) * 0.18, {
-        sx: 1.2,
-        sy: 0.24,
-        sz: 0.62,
-        seg: 12,
-      });
-      leaf.rotation.set(0.35, a, 0.55);
-    }
-    ball(g, 0.16, ctx.mats.leafLight, 0.02, 1.24, 0.01, { sx: 1, sy: 1.2, sz: 1, seg: 12 });
-  } else if (style === 1) {
-    // snake plant / sansevieria: upright blades
-    for (let i = 0; i < 12; i++) {
-      const a = rnd() * TAU;
-      const r = 0.03 + rnd() * 0.07;
-      const h = 0.42 + rnd() * 0.4;
-      const blade = box(g, 0.055, h, 0.016, i % 2 ? ctx.mats.leaf : ctx.mats.leafLight, Math.cos(a) * r, 0.32 + h / 2, Math.sin(a) * r, {
-        ry: a,
-        rz: Math.cos(a) * 0.14,
-        rx: Math.sin(a) * 0.12,
-      });
-      blade.castShadow = true;
-    }
-  } else {
-    // flowering / foliage bowl for terraces
-    for (let i = 0; i < 14; i++) {
-      const a = rnd() * TAU;
-      const r = 0.04 + rnd() * 0.14;
-      ball(g, 0.13 + rnd() * 0.06, i % 3 === 0 ? ctx.mats.leafLight : ctx.mats.leaf, Math.cos(a) * r, 0.43 + rnd() * 0.18, Math.sin(a) * r, {
-        sy: 0.7,
-        seg: 10,
-      });
-    }
-    for (let i = 0; i < 9; i++) {
-      const a = rnd() * TAU;
-      ball(g, 0.035, i % 3 === 0 ? ctx.mats.velvetCamel : i % 3 === 1 ? ctx.mats.velvetCream : ctx.mats.terracotta, Math.cos(a) * 0.16, 0.6 + rnd() * 0.13, Math.sin(a) * 0.16, { seg: 8 });
-    }
-  }
-  void materialCache;
-  return g;
+  return buildPottedBotanical(ctx, parent, x, y, z, scale, potMat, style);
 }
 
 export function vase(ctx: Ctx, parent: THREE.Object3D, x: number, y: number, z: number, h = 0.36, mat: M = ctx.mats.stone) {
@@ -453,16 +405,17 @@ function getSheerMat() {
 
 function getDrapeMat(colorHex: number) {
   if (!drapeFabricCache.has(colorHex)) {
-    drapeFabricCache.set(
-      colorHex,
-      new THREE.MeshStandardMaterial({
-        color: colorHex,
-        roughness: 0.92,
-        metalness: 0.0,
-        side: THREE.DoubleSide,
-        envMapIntensity: 0.35,
-      }),
-    );
+    const m = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      map: realTex.fabric([2, 3]),
+      roughness: 0.92,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+      envMapIntensity: 0.35,
+    });
+    const warmTint = new THREE.Color(colorHex).lerp(new THREE.Color(0xffe1b5), 0.55).getHex();
+    applySubsurface(m, warmTint, 0.38, `drape-${colorHex}`);
+    drapeFabricCache.set(colorHex, m);
   }
   return drapeFabricCache.get(colorHex)!;
 }

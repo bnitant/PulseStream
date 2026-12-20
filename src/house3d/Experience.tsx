@@ -7,6 +7,7 @@ import { DEFAULT_FEEL, TELESCOPE_INFO, TELESCOPE_TARGETS, TourEngine, type Feel,
 import { DEFAULT_ADJUST, type Adjust, type DayMode } from "../tour/world";
 import { Ambience } from "../tour/audio";
 import SceneDock, { type DockState } from "./SceneDock";
+import FpsCounter from "./FpsCounter";
 
 interface ExperienceProps {
   onOpenPlans: () => void;
@@ -113,6 +114,7 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
     highQuality: true,
     rain: false,
     snow: false,
+    realism: true,
   });
   const [engineRequested, setEngineRequested] = useState(Boolean(startAt));
   const [loading, setLoading] = useState(true);
@@ -202,6 +204,11 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
     setDock((d) => ({ ...d, snow: on, rain: on ? false : d.rain }));
   };
 
+  const setRealism = (on: boolean) => {
+    engineRef.current?.setRealism(on);
+    setDock((d) => ({ ...d, realism: on }));
+  };
+
   const resetScene = () => {
     const eng = engineRef.current;
     if (!eng) return;
@@ -211,7 +218,7 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
     setRain(false);
     setSnow(false);
     audioRef.current?.setMode("afternoon");
-    setDock({ mode: "afternoon", adjust: eng.getAdjust(), feel: eng.getFeel(), highQuality: dock.highQuality, rain: false, snow: false });
+    setDock((d) => ({ ...d, mode: "afternoon", adjust: eng.getAdjust(), feel: eng.getFeel(), highQuality: d.highQuality, rain: false, snow: false }));
     flash("Scene reset to golden hour");
   };
 
@@ -383,10 +390,11 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
           onBump: (strength) => {
             if (!cancelled) audioRef.current?.bump(strength);
           },
-          onAmbience: (fireProx, outdoorFactor) => {
+          onAmbience: (fireProx, outdoorFactor, waterfallProx) => {
             if (!cancelled) {
               audioRef.current?.setFireProximity(fireProx);
               audioRef.current?.setOutdoorFactor(outdoorFactor);
+              audioRef.current?.setWaterfallProximity(waterfallProx);
             }
           },
           onLoungePose: (next) => { if (!cancelled) setPose(next); },
@@ -404,14 +412,16 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
           bump: (strength) => amb.bump(strength),
           snow: (kind, volume) => amb.snow(kind, volume),
         });
-        setDock({
-          mode: engine.getTimeOfDay(),
-          adjust: engine.getAdjust(),
-          feel: engine.getFeel(),
-          highQuality: engine.isHighQuality,
-          rain: engine.getRain(),
-          snow: engine.getSnow(),
-        });
+        const activeEngine = engine;
+        setDock((d) => ({
+          ...d,
+          mode: activeEngine.getTimeOfDay(),
+          adjust: activeEngine.getAdjust(),
+          feel: activeEngine.getFeel(),
+          highQuality: activeEngine.isHighQuality,
+          rain: activeEngine.getRain(),
+          snow: activeEngine.getSnow(),
+        }));
         // Small runtime handle for power users and automated walkability checks.
         (window as unknown as { __DIKU__?: TourEngine }).__DIKU__ = engine;
       } catch (err) {
@@ -444,6 +454,7 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
 
   return (
     <div className="experience-root relative h-dvh w-full select-none overflow-hidden bg-[#14110e] font-sans text-[#f4eee4]">
+      <FpsCounter />
       <div ref={background} className="absolute inset-0">
         {!ready && <img src={arrivalImage} alt="" fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />}
         <div ref={hostRef} onPointerDown={hideMenus} className="absolute inset-0 z-0" />
@@ -460,7 +471,8 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
 
         {/* top bar */}
         <header className={`pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between gap-4 px-5 pt-5 md:px-9 md:pt-7 ${hudFx}`}>
-          <div className="pointer-events-auto flex items-center gap-3">
+          <button onClick={onHome} aria-label="Back to Something magical for Jadu" title="Home" className="pointer-events-auto flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3 text-[10px] uppercase tracking-[0.16em] text-[#f4eee4]/90 backdrop-blur-md transition hover:bg-white/10"><span>Home</span></button>
+          <div className="pointer-events-auto ml-16 flex items-center gap-3 md:ml-20">
             <DikuMark size={38} />
             <div>
               <div className="hidden font-serif text-[19px] leading-none tracking-[0.24em] text-[#f8f2e8] min-[420px]:block md:text-[22px]">DIKU</div>
@@ -470,7 +482,6 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
             </div>
           </div>
           <div className="pointer-events-auto flex items-center gap-1.5 md:gap-2.5">
-            <button onClick={onHome} aria-label="Back to Something magical for Jadu" title="Home" className="flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3 text-[10px] uppercase tracking-[0.16em] text-[#f4eee4]/90 backdrop-blur-md transition hover:bg-white/10"><span>Home</span></button>
             <button
               onClick={toggleMute}
               aria-pressed={!muted}
@@ -615,6 +626,7 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
                 onQuality={setQuality}
                 onRain={setRain}
                 onSnow={setSnow}
+                onRealism={setRealism}
                 onReset={resetScene}
                 onSnapshot={takePhoto}
                 onLook={() => engineRef.current?.requestLook()}

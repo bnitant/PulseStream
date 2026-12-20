@@ -14,6 +14,7 @@ import {
 } from "./furniture";
 import { coveRing, downlight, finishFloor, framedArt, ringPendant } from "./finishes";
 import { TAU, ball, box, cyl, group, makeRng, materialCache, mesh, planeMesh, pointLight, rbox, textures } from "./lib";
+import { buildWizardBedroom } from "./wizardBedroom";
 
 const X = hx;
 const Z = hz;
@@ -747,25 +748,7 @@ function buildTheatre(ctx: Ctx) {
   cyl(pg, 0.052, 0.052, 0.07, M.charcoal, 0, -0.015, 0.245, { rx: Math.PI / 2, seg: 22 });
   const lens = cyl(pg, 0.038, 0.038, 0.012, materialCache.ledCool, 0, -0.015, 0.283, { rx: Math.PI / 2, seg: 22, cast: false });
   lens.receiveShadow = false;
-  // projector beam – almost invisible, catches the dust in the air
-  const from = new THREE.Vector3(scx, ceilY - 0.34, -3.22);
-  const to = new THREE.Vector3(scx, scrY, zS - 0.1);
-  const dir = to.clone().sub(from);
-  const len = dir.length();
-  const beamGeo = new THREE.CylinderGeometry(1.18, 0.035, len, 28, 1, true);
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xcfe2ff,
-    transparent: true,
-    opacity: 0.032,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-  });
-  const beam = new THREE.Mesh(beamGeo, beamMat);
-  beam.position.copy(from).add(dir.clone().multiplyScalar(0.5));
-  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-  beam.renderOrder = 4;
-  ctx.root.add(beam);
+  // Clean projection without volumetric fog cones.
   // speakers below the screen edge
   for (const s of [-1, 1]) {
     const sp = group(ctx.root, scx + s * 1.52, B + 0.82, zS - 0.28);
@@ -833,10 +816,10 @@ function buildBalcony(ctx: Ctx) {
 
 export function buildFirstFloor(ctx: Ctx) {
   // floor finishes in the north bedroom block
-  finishFloor(ctx, -5.946, -1.614, -11.737, -7.1004, B, "oakWarm");
+  finishFloor(ctx, -5.946, -1.614, -11.737, -7.1004, B, "oakDark");
   finishFloor(ctx, 1.614, 5.946, -11.737, -7.1004, B, "oakWarm");
 
-  buildBedroom(ctx, B, "west", "first", "olive");
+  buildWizardBedroom(ctx);
   buildBedroom(ctx, B, "east", "first", "rust");
   buildBath(ctx, B, "west", 2);
   buildBath(ctx, B, "east", 3);

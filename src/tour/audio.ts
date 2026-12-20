@@ -21,6 +21,7 @@ export class Ambience {
   private crickets: GainNode | null = null;
   private fireBus: GainNode | null = null;
   private rainBus: GainNode | null = null;
+  private waterfallBus: GainNode | null = null;
   private raining = false;
   private noise: AudioBuffer | null = null;
   private timer = 0;
@@ -30,6 +31,7 @@ export class Ambience {
   private lastBump = 0;
   private lastCreak = 0;
   private fireProximity = 0;
+  private waterfallProximity = 0;
   private nextChirpAt = 0;
   private nextWaveAt = 0;
   private outdoorFactor = 1;
@@ -106,6 +108,15 @@ export class Ambience {
       this.loopNoise(ac, this.fireBus, 160, 0.9, 0.55);
       this.loopNoise(ac, this.fireBus, 650, 1.2, 0.14);
 
+      // Park mountain waterfall + stream multi-layer rushing water bus (plunge rumble + cascade roar + spray hiss)
+      this.waterfallBus = ac.createGain();
+      this.waterfallBus.gain.value = 0;
+      this.waterfallBus.connect(this.master);
+      this.loopNoise(ac, this.waterfallBus, 115, 0.55, 0.62); // deep plunge-pool bass rumble
+      this.loopNoise(ac, this.waterfallBus, 520, 0.65, 0.44); // heavy falling-water body roar
+      this.loopNoise(ac, this.waterfallBus, 1550, 0.75, 0.24); // turbulent rapids & cascade
+      this.loopNoise(ac, this.waterfallBus, 4200, 0.9, 0.12); // crisp splash & spray mist hiss
+
       this.running = true;
       this.applyMode();
       this.timer = window.setInterval(() => this.tick(), 650);
@@ -168,6 +179,36 @@ export class Ambience {
     if (!this.ac || !this.fireBus) return;
     const target = this.muted ? 0 : this.fireProximity * 0.45;
     this.fireBus.gain.setTargetAtTime(target, this.ac.currentTime, 0.14);
+  }
+
+  /** Spatial waterfall & stream volume based on distance to plunge pool & stream. */
+  setWaterfallProximity(level: number) {
+    this.waterfallProximity = Math.max(0, Math.min(1, level));
+    if (!this.ac || !this.waterfallBus) return;
+    const target = this.muted ? 0 : this.waterfallProximity * 0.56 * (0.28 + 0.72 * this.outdoorFactor);
+    this.waterfallBus.gain.setTargetAtTime(target, this.ac.currentTime, 0.22);
+  }
+
+  private waterSplash() {
+    const ac = this.ac;
+    if (!ac || !this.waterfallBus || !this.noise || this.waterfallProximity < 0.08) return;
+    const t = ac.currentTime + Math.random() * 0.14;
+    const src = ac.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 1.2 + Math.random() * 1.1;
+    const bp = ac.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(1100 + Math.random() * 1600, t);
+    bp.frequency.exponentialRampToValueAtTime(650 + Math.random() * 700, t + 0.18);
+    bp.Q.value = 1.3;
+    const g = ac.createGain();
+    const vol = (0.06 + Math.random() * 0.12) * this.waterfallProximity;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    src.connect(bp).connect(g).connect(this.waterfallBus);
+    src.start(t, Math.random());
+    src.stop(t + 0.25);
   }
 
   /** Attenuate wind + bird calls by 3D position and remember it for the next wave. */
@@ -310,6 +351,10 @@ export class Ambience {
     if (this.fireProximity > 0.1 && Math.random() < 0.65) {
       this.fireCrackle();
       if (Math.random() < 0.4) setTimeout(() => this.fireCrackle(), 120 + Math.random() * 180);
+    }
+    if (this.waterfallProximity > 0.1 && Math.random() < 0.78) {
+      this.waterSplash();
+      if (Math.random() < 0.5) setTimeout(() => this.waterSplash(), 140 + Math.random() * 200);
     }
     if (this.raining) for (let i = 0; i < 6; i++) this.rainDrop();
   }

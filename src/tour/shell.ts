@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { wallReliefMaterial, subdividedWallGeometry } from "./worldRelief";
 import {
   ARCH_H,
   DOOR_H,
@@ -207,6 +208,7 @@ export function addDoorLeaf(
   opt: { glass?: boolean; range?: number; thick?: number; knob?: boolean; trigger?: THREE.Vector3; away?: boolean; sfxKind?: "wood" | "gate" } = {},
 ) {
   const pivot = new THREE.Group();
+  pivot.userData.noMerge = true;
   pivot.position.copy(hinge);
   const closedYaw = Math.atan2(-dirZ, dirX);
   pivot.rotation.y = closedYaw;
@@ -301,6 +303,7 @@ function addSlidingDoor(ctx: Ctx, spec: WallSpec, a: number, b: number, bottom: 
   const panels: THREE.Group[] = [];
   for (const s of [-1, 1]) {
     const p = new THREE.Group();
+    p.userData.noMerge = true;
     place(p, mid + (s * w) / 2);
     ctx.root.add(p);
     const ph = h - 0.09;
@@ -429,13 +432,21 @@ function buildWall(ctx: Ctx, spec: WallSpec) {
     const len = b - a;
     const cy = (bottom + top) / 2;
     let m: THREE.Mesh;
-    if (spec.axis === "x") {
-      m = box(ctx.root, len, top - bottom, spec.thick, spec.mat, (a + b) / 2, cy, spec.at, { cast: true, receive: true });
-      if (!spec.noCollide) ctx.world.box(a, b, spec.at - spec.thick / 2, spec.at + spec.thick / 2, bottom, top, spec.tag ?? "wall");
+    const w = spec.axis === "x" ? len : spec.thick;
+    const d = spec.axis === "x" ? spec.thick : len;
+    const px = spec.axis === "x" ? (a + b) / 2 : spec.at;
+    const pz = spec.axis === "x" ? spec.at : (a + b) / 2;
+    const relief = spec.mat === ctx.mats.plaster || spec.mat === ctx.mats.exterior;
+    if (relief) {
+      m = new THREE.Mesh(subdividedWallGeometry(w, top - bottom, d), wallReliefMaterial(spec.mat, spec.mat === ctx.mats.exterior));
+      m.position.set(px, cy, pz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      ctx.root.add(m);
     } else {
-      m = box(ctx.root, spec.thick, top - bottom, len, spec.mat, spec.at, cy, (a + b) / 2, { cast: true, receive: true });
-      if (!spec.noCollide) ctx.world.box(spec.at - spec.thick / 2, spec.at + spec.thick / 2, a, b, bottom, top, spec.tag ?? "wall");
+      m = box(ctx.root, w, top - bottom, d, spec.mat, px, cy, pz, { cast: true, receive: true });
     }
+    if (!spec.noCollide) ctx.world.box(px - w / 2, px + w / 2, pz - d / 2, pz + d / 2, bottom, top, spec.tag ?? "wall");
     m.name = spec.tag ?? "wall";
   };
 
@@ -778,7 +789,7 @@ export function buildShell(ctx: Ctx) {
   buildWall(ctx, {
     axis: "x", at: z0, from: x0, to: x1, thick: EXT_T, yBase: f1, height: WALL_H, mat: M.exterior, tag: "north exterior F1",
     openings: [
-      win(X(4), X(11), f1 + 1.0, f1 + 2.5, 2, { curtain: { color: 0x5d644d, inward: 1, fullDrop: false, sheer: true, tieback: false, offsetFromWall: 0.08 } }), // Bedroom 3 (olive)
+      win(X(4), X(11), f1 + 1.0, f1 + 2.5, 2, { curtain: { color: 0x63212b, inward: 1, fullDrop: false, sheer: true, tieback: true, offsetFromWall: 0.08 } }), // Bedroom 3
       win(X(16), X(19), f1 + 1.35, f1 + 2.45, 1, { curtain: { color: 0xe7dfd1, inward: 1, fullDrop: false, sheer: true, tieback: false } }), // Bath 3
       win(X(21), X(24), f1 + 1.35, f1 + 2.45, 1, { curtain: { color: 0xe7dfd1, inward: 1, fullDrop: false, sheer: true, tieback: false } }), // Bath 4
       win(X(29), X(36), f1 + 1.0, f1 + 2.5, 2, { curtain: { color: 0x9b5a42, inward: 1, fullDrop: false, sheer: true, tieback: false, offsetFromWall: 0.08 } }), // Bedroom 4 (rust)
@@ -819,7 +830,7 @@ export function buildShell(ctx: Ctx) {
   buildWall(ctx, {
     ...IN1, axis: "x", at: Z(16), from: X(0), to: X(40), mat: M.plaster, tag: "bedroom / hall F1",
     openings: [
-      door(X(5), X(8.5), f1, { hinge: "start", swing: 1, label: "D11 · Bedroom 3", backLabel: "Upper Hall" }),
+      door(X(5), X(8.5), f1, { hinge: "start", swing: 1, mat: M.walnutDark, label: "D11 · Bedroom 3", backLabel: "Upper Hall" }),
       // Study / Lounge: door removed per request — open framed teak arch
       arch(X(18), X(21.5), f1, ARCH_H, { label: "O5 · Study / Lounge", backLabel: "Upper Hall", trimMat: M.teak }),
       door(X(30), X(33.5), f1, { hinge: "end", swing: -1, label: "D12 · Bedroom 4", backLabel: "Upper Hall" }),
@@ -836,7 +847,7 @@ export function buildShell(ctx: Ctx) {
   });
   buildWall(ctx, {
     ...IN1, axis: "z", at: X(15), from: Z(0), to: Z(16), mat: M.plaster, tag: "bed3 / bath F1",
-    openings: [door(Z(1.5), Z(4.5), f1, { hinge: "start", swing: -1, mat: M.oak, label: "Bedroom 3", backLabel: "D13 · Bath 3" })],
+    openings: [door(Z(1.5), Z(4.5), f1, { hinge: "start", swing: -1, mat: M.walnutDark, label: "Bedroom 3", backLabel: "D13 · Bath 3" })],
   });
   buildWall(ctx, { ...IN1, axis: "z", at: X(20), from: Z(0), to: Z(8), mat: M.plaster, tag: "bath split F1" });
   buildWall(ctx, {

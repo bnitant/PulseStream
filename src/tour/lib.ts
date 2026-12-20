@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { realTex } from "./realtex";
+import { proceduralHeight, type SurfaceKind } from "./proceduralTextures";
+import { applyEdgeWear, applySubsurface } from "./realism";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -780,6 +782,40 @@ export function createMaterials() {
       clearcoat: 1,
     }),
   };
+  // Procedural micro-surface maps on every material so nothing renders as flat plastic.
+  const bumpKind = (k: string): SurfaceKind => {
+    if (k.includes("plaster") || k.includes("ceiling") || k.includes("exterior") || k.includes("stone")) return "plaster";
+    if (k.includes("walnut") || k.includes("teak") || k.includes("oak") || k.includes("fluted") || k === "bark") return "wood";
+    if (k.includes("linen") || k.includes("velvet") || k.includes("olive") || k.includes("cushion") || k === "rug") return "weave";
+    return "soil";
+  };
+  for (const [key, raw] of Object.entries(mats)) {
+    if (!(raw instanceof THREE.MeshStandardMaterial)) continue;
+    const k = key.toLowerCase();
+    if (key === "soil") continue;
+    const kind = bumpKind(k);
+    if (!raw.normalMap && !raw.bumpMap && key !== "mirror") {
+      raw.bumpMap = proceduralHeight(kind, [2, 2]);
+      raw.bumpScale = kind === "plaster" ? 0.009 : kind === "wood" ? 0.012 : 0.006;
+    }
+    if (!raw.roughnessMap && raw.metalness < 0.65 && raw.roughness > 0.42 && key !== "mirror") {
+      raw.roughnessMap = proceduralHeight(kind, [2, 2]);
+      raw.roughness = Math.min(1, raw.roughness * 1.16);
+    }
+    void kind;
+  }
+  // Subtle handcrafted edge wear + baked edge AO on dark timber & aged hardware.
+  applyEdgeWear(mats.walnutDark, { wearColor: 0x9b7552, strength: 0.42, aoIntensity: 0.28, tag: "walnut-dark" });
+  applyEdgeWear(mats.walnut, { wearColor: 0xb68f66, strength: 0.34, aoIntensity: 0.22, tag: "walnut" });
+  applyEdgeWear(mats.teak, { wearColor: 0xc29864, strength: 0.32, aoIntensity: 0.22, tag: "teak" });
+  applyEdgeWear(mats.brassDark, { wearColor: 0xd9b97e, strength: 0.48, aoIntensity: 0.25, tag: "brass-dark" });
+  applyEdgeWear(mats.iron, { wearColor: 0x77797e, strength: 0.44, aoIntensity: 0.28, tag: "iron" });
+  applyEdgeWear(mats.stoneDark, { wearColor: 0xb8b0a3, strength: 0.3, aoIntensity: 0.25, tag: "stone-dark" });
+  // Translucent subsurface back-scattering on flower petals and glowing linen shades.
+  applySubsurface(mats.petalRose, 0xff88a8, 0.45, "petal-rose");
+  applySubsurface(mats.petalWhite, 0xfff5e4, 0.35, "petal-white");
+  applySubsurface(mats.linenWhite, 0xffe4bc, 0.24, "linen-white");
+  applySubsurface(mats.linenLight, 0xffdfad, 0.22, "linen-light");
   return mats;
 }
 
@@ -790,7 +826,7 @@ export type Mats = ReturnType<typeof createMaterials>;
 /* ------------------------------------------------------------------ */
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
-export function rboxGeo(w: number, h: number, d: number, r = 0.05, seg = 2) {
+export function rboxGeo(w: number, h: number, d: number, r = 0.05, seg = 1) {
   const rr = Math.min(r, w / 2 - 0.002, h / 2 - 0.002, d / 2 - 0.002);
   const key = `r|${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}|${rr.toFixed(3)}|${seg}`;
   if (!geoCache.has(key)) geoCache.set(key, new RoundedBoxGeometry(w, h, d, seg, Math.max(0.002, rr)));
