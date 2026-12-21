@@ -11,11 +11,21 @@ import { buildNightSky, type NightSky } from "./nightSky";
 import { buildWeather, type Weather } from "./weather";
 import { buildGardenBirds } from "./birds";
 import { buildStreetLife } from "./life";
+import { buildAirplanes, type AirplanesController } from "./airplanes";
 import { buildEverywhereBotany } from "./everywhere";
 import { flushBushSystem, resetBushSystem } from "./bushSystem";
 import { optimizeStaticScene } from "./optimizeScene";
-import { OcclusionCuller } from "./occlusionCuller";
-import { buildRealismEverywhere, resetRealismRegistry, updateRealismSunDir } from "./realism";
+import { collectSolids, ViewCuller } from "./visibility";
+import { makeFastGeometry } from "./fastGeometry";
+import { bakeSceneLighting } from "./rayLighting";
+import { lowPowerShading } from "./lowPower";
+import { buildBeach, type BeachController } from "./beach";
+import {
+  buildRealismEverywhere,
+  resetRealismRegistry,
+  updateRealismSunDir,
+} from "./realism";
+import { GlobalIllumination, configureSoftShadows } from "./globalIllumination";
 
 export type DayMode = "day" | "afternoon" | "night";
 
@@ -27,7 +37,12 @@ export interface Adjust {
   haze: number;
 }
 
-export const DEFAULT_ADJUST: Adjust = { sun: 1, lamps: 1, exposure: 1, haze: 1 };
+export const DEFAULT_ADJUST: Adjust = {
+  sun: 1,
+  lamps: 1,
+  exposure: 1,
+  haze: 1,
+};
 
 interface Preset {
   key: number;
@@ -119,6 +134,10 @@ export interface BuiltWorld {
   telescopes: TelescopeRig[];
   update(t: number, dt: number, px: number, py: number, pz: number): void;
   setQuality(high: boolean): void;
+  limitShading(): void;
+  setRayTracing(on: boolean): void;
+  getDiagnostics(): { hidden: number; rayCacheReady: boolean };
+  dispose(): void;
   setRain(on: boolean): void;
   getRain(): boolean;
   setSnow(on: boolean): void;
@@ -127,9 +146,16 @@ export interface BuiltWorld {
   getRealism(): boolean;
   setOcclusionView(camera: THREE.Camera): void;
   /** Settled-snow interaction: depth, tracks, snowballs and snowmen. */
-  snow: Pick<Weather, "snowDepth" | "snowAt" | "setOnFoot" | "throwSnowball" | "buildSnowman">;
-  /** Moon and planets, for the telescope. */
+  snow: Pick<
+    Weather,
+    "snowDepth" | "snowAt" | "setOnFoot" | "throwSnowball" | "buildSnowman"
+  >;
+  /** Moon, planets, deep-sky & live ISS, for the telescope. */
   sky: NightSky;
+  /** Overhead commercial airplanes & spatial Doppler audio telemetry. */
+  airplanes: AirplanesController;
+  /** Interactive sand, ocean, footprints, castles and beach seating. */
+  beach: BeachController;
   setTimeOfDay(mode: DayMode): void;
   getTimeOfDay(): DayMode;
   setAdjust(a: Partial<Adjust>): void;
@@ -145,7 +171,10 @@ const MODES: DayMode[] = ["day", "afternoon", "night"];
  * between two equirectangular maps while the key light, fill, fog, exposure and
  * every lamp in the house ease to their new values.
  */
-export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
+export function buildWorld(
+  renderer: THREE.WebGLRenderer,
+  software = false,
+): BuiltWorld {
   resetRealismRegistry();
   resetBushSystem();
   const scene = new THREE.Scene();
@@ -159,6 +188,9 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   };
   ctx.root.name = "Diku – the courtyard house";
   scene.add(ctx.root);
+  const globalIllumination = new GlobalIllumination(scene);
+  let detailed = false;
+  ctx.highFidelity = () => detailed;
 
   /* ---------------------------- sky & environment ---------------------------- */
   const skies = {} as Record<DayMode, THREE.Texture>;
@@ -167,16 +199,52 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   pmrem.compileEquirectangularShader();
   for (const m of MODES) {
     const tex = textures.skyFor(m, PRESETS[m].keyPos);
+    // Match the two longitude edges of the hand-painted cloud panorama.
+    const canvas = tex.image as HTMLCanvasElement,
+      painter = canvas.getContext("2d")!;
+    const band = Math.floor(canvas.width * 0.045),
+      l = painter.getImageData(0, 0, band, canvas.height),
+      r = painter.getImageData(canvas.width - band, 0, band, canvas.height);
+    for (let y = 0; y < canvas.height; y++)
+      for (let x = 0; x < band; x++) {
+        const i = (y * band + x) * 4,
+          j = (y * band + band - 1 - x) * 4,
+          t = (1 - THREE.MathUtils.smoothstep(x, 0, band)) * 0.5;
+        for (let k = 0; k < 3; k++) {
+          const a = l.data[i + k],
+            b = r.data[j + k];
+          l.data[i + k] = a + (b - a) * t;
+          r.data[j + k] = b + (a - b) * t;
+        }
+      }
+    painter.putImageData(l, 0, 0);
+    painter.putImageData(r, canvas.width - band, 0);
     tex.mapping = THREE.EquirectangularReflectionMapping;
     skies[m] = tex;
-    envs[m] = pmrem.fromEquirectangular(tex).texture;
+    // Glossy surfaces need a filtered environment, not a second full-size sky.
+    const thumb = document.createElement("canvas");
+    thumb.width = 512;
+    thumb.height = 256;
+    thumb
+      .getContext("2d")!
+      .drawImage(tex.image as HTMLCanvasElement, 0, 0, 512, 256);
+    const env = new THREE.CanvasTexture(thumb);
+    env.colorSpace = THREE.SRGBColorSpace;
+    envs[m] = pmrem.fromEquirectangular(env).texture;
+    env.dispose();
   }
   pmrem.dispose();
 
   // Two nested dome shells let one sky dissolve into the next.
   const domeGeo = new THREE.SphereGeometry(320, 40, 24);
   const mkDome = (map: THREE.Texture, radius: number, order: number) => {
-    const mat = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true });
+    const mat = new THREE.MeshBasicMaterial({
+      map,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+      transparent: true,
+    });
     const mesh = new THREE.Mesh(domeGeo, mat);
     mesh.scale.setScalar(radius / 320);
     mesh.renderOrder = order;
@@ -186,6 +254,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   };
   let mode: DayMode = "afternoon";
   ctx.isNight = () => mode === "night";
+  ctx.dayMode = () => mode;
 
   const sky = buildNightSky(ctx, new THREE.Vector3(...PRESETS.night.keyPos));
   const weather = buildWeather(ctx, renderer);
@@ -196,7 +265,12 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   fade.mat.opacity = 0;
   fade.mesh.visible = false;
   scene.environment = envs[mode];
-  scene.fog = new THREE.Fog(PRESETS[mode].fog, PRESETS[mode].fogNear, PRESETS[mode].fogFar);
+  scene.fog = new THREE.Fog(
+    PRESETS[mode].fog,
+    PRESETS[mode].fogNear,
+    PRESETS[mode].fogFar,
+  );
+  ctx.fogColor = () => (scene.fog as THREE.Fog).color;
 
   const shellStart = ctx.root.children.length;
   buildShell(ctx);
@@ -211,11 +285,47 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   buildLuxury(ctx);
   buildEverywhereBotany(ctx);
   flushBushSystem(ctx);
+  const beach = buildBeach(ctx);
+  const mountainSupport = ctx.world.terrainHeight;
+  ctx.world.terrainHeight = (x, z) => {
+    const coastal = beach.supportHeight(x, z);
+    if (coastal !== null) return coastal;
+    return x < -19 ? mountainSupport?.(x, z) ?? null : null;
+  };
+  ctx.root.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    if (m)
+      for (const mat of Array.isArray(m) ? m : [m])
+        if (mat.transparent && mat.side === THREE.DoubleSide)
+          mat.forceSinglePass = true;
+  });
+  const solids = collectSolids(ctx.root);
+  const fast = makeFastGeometry(ctx, software);
   optimizeStaticScene(ctx);
+  const fullDetail: THREE.Object3D[] = [];
+  ctx.root.traverse((o) => {
+    if (o.userData.fastMember) {
+      fullDetail.push(o);
+      o.visible = false;
+    }
+  });
+  ctx.root.add(fast.root);
   const realism = buildRealismEverywhere(ctx);
   buildGardenBirds(ctx);
   buildStreetLife(ctx);
-  const occlusion = new OcclusionCuller(ctx);
+  const airplanes = buildAirplanes(ctx);
+  const occlusion = new ViewCuller(ctx.root, solids);
+  const tracedLight = bakeSceneLighting(scene, solids);
+  let cheap: ReturnType<typeof lowPowerShading> | undefined;
+  let powerLimited = software,
+    rayEnabled = true;
+  const budgetShading = () => {
+    if (powerLimited && !detailed) {
+      cheap ??= lowPowerShading(scene);
+      cheap.setEnabled(true);
+    } else cheap?.setEnabled(false);
+    renderer.shadowMap.enabled = !powerLimited || detailed;
+  };
 
   /* -------------------------------- light rig -------------------------------- */
   const hemi = new THREE.HemisphereLight(0xc7daf0, 0x8d7b65, 0.78);
@@ -227,16 +337,17 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   scene.add(target);
   key.target = target;
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.camera.near = 2;
-  key.shadow.camera.far = 76;
-  key.shadow.camera.left = -25;
-  key.shadow.camera.right = 25;
-  key.shadow.camera.top = 25;
-  key.shadow.camera.bottom = -25;
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.028;
-  key.shadow.radius = 3.2;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 220;
+  key.shadow.camera.left = -78;
+  key.shadow.camera.right = 78;
+  key.shadow.camera.top = 78;
+  key.shadow.camera.bottom = -78;
+  key.shadow.bias = -0.00022;
+  key.shadow.normalBias = 0.045;
+  key.shadow.radius = 4.8;
+  key.shadow.camera.updateProjectionMatrix();
   scene.add(key);
 
   const rim = new THREE.DirectionalLight(0xbcd4f0, 0.32);
@@ -245,21 +356,38 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   const bounce = new THREE.DirectionalLight(0xffdcb8, 0.2);
   bounce.position.set(4, 4, 12);
   scene.add(bounce);
+  // One consistent soft-shadow policy for the sun, practicals and accent spots.
+  configureSoftShadows(scene);
 
   // Every practical light and emissive sign in the model, with its authored value.
-  const lamps: { light: THREE.PointLight; base: number; position: THREE.Vector3; score: number }[] = [];
+  const lamps: {
+    light: THREE.PointLight;
+    base: number;
+    position: THREE.Vector3;
+    score: number;
+  }[] = [];
   const signs: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
   scene.traverse((o) => {
     if ((o as THREE.PointLight).isPointLight) {
       const l = o as THREE.PointLight;
-      lamps.push({ light: l, base: l.intensity, position: l.getWorldPosition(new THREE.Vector3()), score: 0 });
+      lamps.push({
+        light: l,
+        base: l.intensity,
+        position: l.getWorldPosition(new THREE.Vector3()),
+        score: 0,
+      });
     }
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const m of mats) {
       const sm = m as THREE.MeshStandardMaterial;
-      if (sm && sm.userData && sm.userData.sign && !signs.some((s) => s.mat === sm)) {
+      if (
+        sm &&
+        sm.userData &&
+        sm.userData.sign &&
+        !signs.some((s) => s.mat === sm)
+      ) {
         signs.push({ mat: sm, base: sm.emissiveIntensity ?? 1 });
       }
     }
@@ -274,6 +402,7 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   const curBounce = new THREE.Color(cur.bounce);
   const curFog = new THREE.Color(cur.fog);
   const curPos = new THREE.Vector3(...cur.keyPos);
+  const giSunDirection = new THREE.Vector3();
   const tmp = new THREE.Color();
   const tmpV = new THREE.Vector3();
   let adjust: Adjust = { ...DEFAULT_ADJUST };
@@ -284,7 +413,11 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
     const p = PRESETS[mode];
     key.color.copy(curKey);
     key.intensity = cur.keyIntensity * adjust.sun;
-    key.position.copy(curPos);
+    key.position
+      .copy(curPos)
+      .normalize()
+      .multiplyScalar(120)
+      .add(target.position);
     hemi.color.copy(curHemiS);
     hemi.groundColor.copy(curHemiG);
     hemi.intensity = cur.hemiIntensity;
@@ -299,12 +432,21 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
     fog.near = (cur.fogNear / Math.max(0.35, adjust.haze)) * (wet ? 0.72 : 1);
     fog.far = (cur.fogFar / Math.max(0.35, adjust.haze)) * (wet ? 0.68 : 1);
     key.intensity *= wet ? 0.78 : 1;
-    renderer.toneMappingExposure = cur.exposure * adjust.exposure * (wet ? 0.94 : 1);
+    renderer.toneMappingExposure =
+      cur.exposure * adjust.exposure * (wet ? 0.94 : 1);
     scene.environmentIntensity = cur.env;
     const lampScale = cur.lamps * adjust.lamps;
     for (const l of lamps) l.light.intensity = l.base * lampScale;
     for (const s of signs) s.mat.emissiveIntensity = s.base * cur.sign;
     updateRealismSunDir(curPos);
+    giSunDirection.copy(curPos).sub(target.position).normalize();
+    globalIllumination.setTarget({
+      sky: curHemiS,
+      ground: curHemiG,
+      sun: curKey,
+      sunDirection: giSunDirection,
+      intensity: (0.09 + cur.env * 0.14) * (wet ? 0.84 : 1),
+    });
     void p;
   };
   apply();
@@ -327,8 +469,26 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   const anim = ctx.anim;
   let lightClock = 1;
   const eye = new THREE.Vector3();
-  const update = (t: number, dt: number, px: number, py: number, pz: number) => {
+  const update = (
+    t: number,
+    dt: number,
+    px: number,
+    py: number,
+    pz: number,
+  ) => {
     for (let i = 0; i < anim.length; i++) anim[i].update(t, dt, px, py, pz);
+    globalIllumination.update(dt);
+    fast.update(dt);
+    tracedLight.update(mode, dt, adjust.sun * (weather.getRain() ? 0.78 : 1));
+    cheap?.update(
+      curKey,
+      curHemiS,
+      curPos,
+      cur.keyIntensity * adjust.sun,
+      mode,
+      rayEnabled,
+      tracedLight.ready,
+    );
 
     // Fixtures keep their luminous surfaces; only nearby lamps need fragment-lighting slots.
     lightClock += dt;
@@ -338,10 +498,14 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
       else eye.set(px, py + 1.35, pz);
       for (const l of lamps) {
         const d2 = eye.distanceToSquared(l.position);
-        l.score = l.base * Math.max(0.002, 1 - d2 / ((l.light.distance + 4) ** 2)) / (1 + d2);
+        l.score =
+          (l.base * Math.max(0.002, 1 - d2 / (l.light.distance + 4) ** 2)) /
+          (1 + d2);
       }
       lamps.sort((a, b) => b.score - a.score);
-      lamps.forEach((l, i) => { l.light.visible = i < 8; });
+      lamps.forEach((l, i) => {
+        l.light.visible = i < (detailed ? 6 : 2);
+      });
     }
 
     if (settling || blend < 1) {
@@ -366,7 +530,11 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
       curFog.lerp(tmp.setHex(p.fog), cl);
       curPos.lerp(tmpV.set(...p.keyPos), cl);
       apply();
-      if (blend >= 1 && Math.abs(cur.keyIntensity - p.keyIntensity) < 0.002 && curPos.distanceTo(tmpV) < 0.02) {
+      if (
+        blend >= 1 &&
+        Math.abs(cur.keyIntensity - p.keyIntensity) < 0.002 &&
+        curPos.distanceTo(tmpV) < 0.02
+      ) {
         settling = false;
       }
     }
@@ -389,16 +557,40 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
   };
 
   const setQuality = (high: boolean) => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.5 : 1.0));
-    key.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
+    detailed = high;
+    budgetShading();
+    fast.root.visible = !high;
+    for (const mesh of fullDetail) mesh.visible = high;
+    key.shadow.mapSize.setScalar(high ? 2048 : 1024);
+    key.shadow.radius = high ? 3.6 : 1.8;
     if (key.shadow.map) {
       key.shadow.map.dispose();
-      (key.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null;
+      (key.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map =
+        null;
     }
     renderer.shadowMap.needsUpdate = true;
   };
 
   return {
+    limitShading: () => {
+      if (!powerLimited) {
+        powerLimited = true;
+        budgetShading();
+      }
+    },
+    setRayTracing: (on) => {
+      rayEnabled = on;
+      tracedLight.setEnabled(on);
+    },
+    getDiagnostics: () => ({
+      hidden: occlusion.hidden,
+      rayCacheReady: tracedLight.ready,
+    }),
+    dispose: () => {
+      tracedLight.dispose();
+      cheap?.dispose();
+      fast.dispose();
+    },
     setRealism: (on: boolean) => realism.setEnabled(on),
     getRealism: realism.isEnabled,
     setOcclusionView: (camera: THREE.Camera) => occlusion.update(camera),
@@ -421,6 +613,8 @@ export function buildWorld(renderer: THREE.WebGLRenderer): BuiltWorld {
     getSnow: weather.getSnow,
     snow: weather,
     sky,
+    airplanes,
+    beach,
     setTimeOfDay,
     getTimeOfDay: () => mode,
     setAdjust: (a) => {

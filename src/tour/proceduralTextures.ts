@@ -84,7 +84,11 @@ export function proceduralHeight(kind: SurfaceKind, repeat: [number, number] = [
   const key = `${kind}|${repeat[0]}x${repeat[1]}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const size = kind === "weave" ? 256 : 256;
+  const base = cache.get(`height-source-${kind}`);
+  if (base) {
+    const variant = base.clone(); variant.repeat.set(...repeat); cache.set(key,variant); return variant;
+  }
+  const size = 256;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -103,6 +107,7 @@ export function proceduralHeight(kind: SurfaceKind, repeat: [number, number] = [
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
+  cache.set(`height-source-${kind}`, tex);
   cache.set(key, tex);
   return tex;
 }

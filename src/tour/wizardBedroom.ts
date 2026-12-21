@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { batchRigidPart } from './rigidBatch';
 import castlePaintingUrl from "../assets/decor/wizard-castle.jpg";
 import houseBannerUrl from "../assets/decor/gryffindor-tapestry.jpg";
 import antiqueBooksUrl from "../assets/models/antique-books.glb?url&inline";
@@ -192,7 +193,13 @@ function makeTrunk(ctx: Ctx, gold: THREE.Material) {
     scene.scale.setScalar(scale);
     scene.position.set(-centre.x * scale, -bounds.min.y * scale, -centre.z * scale);
     scene.traverse((object) => { if ((object as THREE.Mesh).isMesh) object.castShadow = true; });
-    group(g, -0.29, 0.54, 0, -0.1, "vintage travel case").add(scene);
+    const holder = group(g, -0.29, 0.54, 0, -0.1, "vintage travel case");
+    const lod = new THREE.LOD();
+    lod.addLevel(scene,0);
+    const proxy = new THREE.Mesh(new THREE.BoxGeometry(.42,.18,.26),M.leatherCognac);
+    proxy.position.y=.09;
+    lod.addLevel(proxy,5.5,.15);
+    holder.add(lod);
   }, undefined, () => undefined);
   ctx.world.box(BED_X - 0.59, BED_X + 0.59, -9.27, -8.77, B, B + 0.54, "school trunk");
 }
@@ -313,7 +320,7 @@ function makeBookcase(ctx: Ctx, gold: THREE.Material) {
     const y = 0.08 + row * 0.41;
     box(g, w, 0.035, d, M.walnutDark, 0, y, 0);
     const fallback = group(g);
-    fallback.userData.noMerge = true;
+    fallback.userData.noMerge = row === 2;
     let x = -0.52;
     while (x < 0.48) {
       const bw = 0.045 + rnd() * 0.036, bh = 0.21 + rnd() * 0.12;
@@ -322,19 +329,22 @@ function makeBookcase(ctx: Ctx, gold: THREE.Material) {
       x += bw + 0.006;
     }
     if (row === 2) {
+      batchRigidPart(fallback);
       modelLoader.load(antiqueBooksUrl, ({ scene }) => {
         const bounds = new THREE.Box3().setFromObject(scene);
         const size = bounds.getSize(new THREE.Vector3());
         const scale = Math.min(1, (w - 0.12) / (size.x * 2 + 0.01));
+        const detailedBooks = new THREE.Group();
         for (let i = 0; i < 2; i++) {
           const set = scene.clone(true);
           set.scale.setScalar(scale);
           set.position.set(-0.52 + i * (size.x * scale + 0.01) - bounds.min.x * scale,
             y + 0.018 - bounds.min.y * scale, 0.02 - (bounds.min.z + bounds.max.z) * 0.5 * scale);
           set.name = "antique leather books";
-          g.add(set);
+          detailedBooks.add(set);
         }
-        fallback.visible = false;
+        const lod = new THREE.LOD();
+        lod.addLevel(detailedBooks,0);lod.addLevel(fallback,4.8,.15);g.add(lod);
       }, undefined, () => undefined);
     }
   }
@@ -343,7 +353,7 @@ function makeBookcase(ctx: Ctx, gold: THREE.Material) {
   for (const [index, color] of [0x45654c, 0x80522c, 0x54435e].entries()) {
     const x = -0.39 + index * 0.16;
     const glass = new THREE.MeshPhysicalMaterial({
-      color, roughness: 0.2, metalness: 0, transmission: 0.28, thickness: 0.16,
+      color, roughness: 0.2, metalness: 0, transmission: 0, thickness: 0.16,
       attenuationColor: new THREE.Color(color), attenuationDistance: 0.3, ior: 1.46,
       transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide,
     });

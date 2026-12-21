@@ -417,6 +417,7 @@ export function addPlanarMirror(
   const baseRender = reflector.onBeforeRender;
   let lastAt = -10000;
   reflector.onBeforeRender = (renderer, scene, camera, geo, mat, grp) => {
+    if(renderer.getRenderTarget())return;
     const now = performance.now();
     if (now - lastAt < 95) return;
     lastAt = now;
@@ -742,7 +743,7 @@ export function buildRealismEverywhere(ctx: Ctx): RealismController {
     let activeCount = 0;
     for (const m of managedMirrors) {
       let show = false;
-      if (enabled && !overview && activeCount < 2) {
+      if (enabled && ctx.highFidelity?.() && !overview && activeCount < 1) {
         const sameFloor = Math.abs(py - m.floorY) < 1.5;
         const inZone = !m.zone || (px > m.zone[0] && px < m.zone[1] && pz > m.zone[2] && pz < m.zone[3]);
         if (sameFloor && inZone && eye.distanceTo(m.worldPos) < m.maxDist) {

@@ -15,10 +15,18 @@ import {
 import { clamp, damp } from "./lib";
 import { buildWorld, type Adjust, type BuiltWorld, type DayMode } from "./world";
 import type { SoundHooks, SwingRide } from "./context";
+import { StillViewCache } from './stillViewCache';
+import { shoreX } from "./beach";
 
-export type StepSurface = "indoor" | "outdoor" | "stairs" | "snow";
+export type StepSurface = "indoor" | "outdoor" | "stairs" | "snow" | "sand";
 
-export interface LoungePose { nearSeat: boolean; nearTablet: boolean; seated: boolean; nearSwing: SwingRide["id"] | null; riding: SwingRide["id"] | null; nearTelescope: boolean; telescopeOpen: boolean; telescopeIndex: number; telescopeName: string; telescopeZoom: number; snowPlay: boolean }
+export interface LoungePose {
+  nearSeat: boolean; nearTablet: boolean; seated: boolean;
+  nearSwing: SwingRide["id"] | null; riding: SwingRide["id"] | null;
+  nearTelescope: boolean; telescopeOpen: boolean; telescopeIndex: number;
+  telescopeName: string; telescopeZoom: number; snowPlay: boolean;
+  nearBeach: boolean; nearSand: boolean; nearBeachSeat: boolean; beachSeated: boolean;
+}
 
 /**
  * West → east across the sky, so the arrows sweep the telescope along the arc.
@@ -27,6 +35,7 @@ export interface LoungePose { nearSeat: boolean; nearTablet: boolean; seated: bo
  */
 export const TELESCOPE_TARGETS = [
   { name: "Gargantua", object: "gargantua" },
+  { name: "ISS · Space Station", object: "iss" },
   { name: "Andromeda Galaxy", object: "galaxy-andromeda" },
   { name: "Whirlpool Galaxy", object: "galaxy-whirlpool" },
   { name: "Sombrero Galaxy M104", object: "galaxy-sombrero" },
@@ -42,19 +51,21 @@ export const TELESCOPE_TARGETS = [
   { name: "Neptune", object: "planet-neptune" },
 ] as const;
 
-/** Real-data captions shown in the telescope eyepiece for the deep-sky objects, Earth & Gargantua. */
+/** Real-data captions shown in the telescope eyepiece for the ISS, deep-sky objects, Earth & Gargantua. */
 export const TELESCOPE_INFO: Record<string, { sub: string; fact: string }> = {
   gargantua: { sub: "Interstellar black hole · 100M solar masses", fact: "Raymarched gravitational lensing: light from behind bends over & under the shadow while Doppler beaming makes the approaching left crescent blaze white-hot." },
+  iss: { sub: "ISS · Low Earth Orbit · 408 km alt · 27,600 km/h · 51.6° incl", fact: "Live orbital pass across our night sky — 109 m copper-gold solar arrays, pressurized US/Russian/ESA/JAXA modules, Cupola, Canadarm2, Crew Dragon & Soyuz." },
   "galaxy-andromeda": { sub: "M31 · Inclined spiral · 2.54M light-years · 1T stars", fact: "Nearest large spiral galaxy — visible to the naked eye. Orbits continuously around its core while approaching the Milky Way at 110 km/s." },
   "galaxy-whirlpool": { sub: "M51 · Grand-design spiral · 23M light-years", fact: "Revolving with companion galaxy NGC 5195 along a glowing tidal bridge — its spiral arms swirl in real differential orbital motion." },
   "galaxy-sombrero": { sub: "M104 · Edge-on spiral · 29.3M light-years · 800B stars", fact: "The famous Sombrero: a brilliant bulging core wrapped in a thick dark dust lane, ringed by roughly 2,000 globular star clusters." },
   "galaxy-orion": { sub: "M42 · Emission nebula · 1,344 light-years · 24 ly wide", fact: "A stellar nursery where new suns are being born — the pink glow is hydrogen gas lit by the young Trapezium star cluster at its heart." },
-  earth: { sub: "Earth · Our home planet · 12,742 km across", fact: "The only world known to harbour life — 71% ocean under a thin blue atmosphere. Watch the Blue Marble rotate in real time." },
+  earth: { sub: "Earth · Our home planet · 12,742 km across", fact: "71% ocean under a thin blue atmosphere — watch the Blue Marble rotate in real time with the miniature ISS gliding along its 51.6° Low Earth Orbit." },
 };
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3.2;
 
 export interface EngineCallbacks {
+  onContextLost?: () => void;
   onReady?: () => void;
   onLock?: (locked: boolean) => void;
   onLoungePose?: (pose: LoungePose) => void;
@@ -63,6 +74,9 @@ export interface EngineCallbacks {
   onStep?: (running: boolean, surface: StepSurface) => void;
   onBump?: (strength: number) => void;
   onAmbience?: (fireProximity: number, outdoorFactor: number, waterfallProximity: number) => void;
+  onAirplaneAudio?: (gain: number, doppler: number, pan: number, distanceNorm: number, character: number) => void;
+  onBeachAudio?: (proximity: number) => void;
+  onToast?: (message: string) => void;
 }
 
 /** Live movement / camera preferences driven by the on-screen dock. */
@@ -118,7 +132,11 @@ export class TourEngine {
   private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
   private softwareGL = false;
-  private highQuality = true;
+  private stillView: StillViewCache | null = null;
+  private highQuality = false;
+  private sampleAt = 0;
+  private samples = 0;
+  private drawFps = 0;
   private gpuFence: WebGLSync | null = null;
   private built: BuiltWorld;
   private camera: THREE.PerspectiveCamera;
@@ -157,6 +175,7 @@ export class TourEngine {
   private feel: Feel = { ...DEFAULT_FEEL };
   private stepMark = 0;
   private seated = false;
+  private beachSeated = false;
   private telescopeOpen = false;
   private telescopeIndex = 0;
   private readonly telescopeTargetPos = new THREE.Vector3();
@@ -173,10 +192,21 @@ export class TourEngine {
   private handleResize = () => {
     const w = Math.max(1, this.container.clientWidth || window.innerWidth);
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
-    if (this.softwareGL && !this.highQuality) this.renderer.setPixelRatio(Math.min(1, Math.sqrt(260000 / (w * h))));
+    // Never upscale a reduced drawing buffer over the viewport: that was the
+    // main source of blur. Adaptive mode now economises shading/LOD, not pixels.
+    const ratio = this.highQuality
+      ? Math.min(2, Math.max(1, devicePixelRatio || 1))
+      : Math.min(1.25, Math.max(1, devicePixelRatio || 1));
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.stillView?.invalidate();
+  };
+
+  private handleContextLost = (event: Event) => {
+    event.preventDefault();
+    if(!this.disposed){ this.handleBlur(); this.exitLook(); this.cb.onContextLost?.(); }
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
@@ -208,6 +238,11 @@ export class TourEngine {
       }
       return;
     }
+    if (k === "c") {
+      if (e.repeat) return;
+      if (this.buildSandcastle()) e.preventDefault();
+      return;
+    }
     if (k === "b" || k === "n") {
       if (e.repeat) return;
       if (k === "b" ? this.throwSnowball() : this.buildSnowman()) e.preventDefault();
@@ -215,7 +250,7 @@ export class TourEngine {
     }
     if (k === "f" || k === "t" || k === "g") {
       if (e.repeat) return;
-      if (k === "f" && (this.seated || this.swingRide || this.getLoungePose().nearSeat || this.getLoungePose().nearSwing)) {
+      if (k === "f" && (this.seated || this.beachSeated || this.swingRide || this.getLoungePose().nearSeat || this.getLoungePose().nearSwing || this.getLoungePose().nearBeachSeat)) {
         e.preventDefault();
         this.toggleSit();
       } else if (k === "t" && this.getLoungePose().nearTablet) {
@@ -265,7 +300,7 @@ export class TourEngine {
       this.dragY = e.clientY;
       this.requestLook();
     } else {
-      this.throwSnowball();
+      if (!this.throwSnowball() && this.getLoungePose().nearSand) this.buildSandcastle();
     }
   };
   private handleMouseMoveDrag = (e: MouseEvent) => {
@@ -337,10 +372,11 @@ export class TourEngine {
     this.canvas.style.outline = "none";
     this.canvas.style.touchAction = this.coarse ? "none" : "auto";
     this.canvas.tabIndex = -1;
+    this.canvas.addEventListener('webglcontextlost',this.handleContextLost);
     this.canvas.setAttribute("aria-label", "Interactive first-person 3D view of Diku house");
     container.appendChild(this.canvas);
 
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: "high-performance" });
     const gl = this.renderer.getContext();
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     this.softwareGL = !!info && /swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
@@ -348,20 +384,20 @@ export class TourEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // The sun never moves, so the shadow map is refreshed five times a second
-    // instead of every frame. That roughly halves the work per frame while walking.
+    // Current Three.js PCF uses a rotated Vogel-disk filter and shadow.radius
+    // for soft edges; PCFSoftShadowMap is deprecated in newer releases.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Static architecture keeps a cached shadow map, refreshed periodically so
+    // the large mountain and moving scene elements retain soft contact shadows.
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
     this.camera = new THREE.PerspectiveCamera(46, 1, 0.07, 400);
     this.camera.rotation.order = "YXZ";
 
-    this.built = buildWorld(this.renderer);
-    if (this.softwareGL || window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) < 5) {
-      this.highQuality = false;
-      this.built.setQuality(false);
-    }
+    this.built = buildWorld(this.renderer,this.softwareGL);
+    if(this.softwareGL)this.stillView=new StillViewCache(this.built.scene);
+    this.built.setQuality(false);
 
     this.handleResize();
     this.ro = new ResizeObserver(this.handleResize);
@@ -389,7 +425,7 @@ export class TourEngine {
 
   startWalkthrough(stop: TeleportStop = STOPS[0]) {
     this.closeTelescope();
-    if (this.seated || this.swingRide) this.standUp();
+    if (this.seated || this.beachSeated || this.swingRide) this.standUp();
     this.mode = "fpv";
     this.camera.fov = this.feel.fov;
     this.camera.near = 0.065;
@@ -405,7 +441,7 @@ export class TourEngine {
 
   returnToOverview() {
     this.closeTelescope();
-    if (this.seated || this.swingRide) this.standUp();
+    if (this.seated || this.beachSeated || this.swingRide) this.standUp();
     this.mode = "attract";
     this.keys.clear();
     this.touchMove.x = 0;
@@ -420,7 +456,7 @@ export class TourEngine {
 
   teleport(stop: TeleportStop, silent = false) {
     this.closeTelescope();
-    if (this.seated || this.swingRide) this.standUp();
+    if (this.seated || this.beachSeated || this.swingRide) this.standUp();
     const ref = stop.floor;
     const candidates: [number, number][] = [
       [0, 0],
@@ -465,7 +501,7 @@ export class TourEngine {
   }
 
   setMoveInput(x: number, y: number) {
-    if (this.tabletOpen || this.seated) return;
+    if (this.tabletOpen || this.seated || this.beachSeated) return;
     this.touchMove.x = clamp(x, -1, 1);
     this.touchMove.y = clamp(y, -1, 1);
   }
@@ -525,6 +561,7 @@ export class TourEngine {
   }
 
   setAdjust(a: Partial<Adjust>) {
+    this.stillView?.invalidate();
     this.built.setAdjust(a);
   }
 
@@ -556,6 +593,7 @@ export class TourEngine {
   }
 
   setQuality(high: boolean) {
+    this.stillView?.invalidate();
     this.highQuality = high;
     this.built.setQuality(high);
     this.renderer.shadowMap.needsUpdate = true;
@@ -567,11 +605,18 @@ export class TourEngine {
   }
 
   get isHighQuality() { return this.highQuality; }
+  setRayTracing(on: boolean) { this.stillView?.invalidate();this.built.setRayTracing(on); }
+  get measuredFps() { return this.drawFps; }
+  getRenderStats() { return {...this.built.getDiagnostics(), software:this.softwareGL, cachedView:!!this.stillView?.active, fps:this.drawFps, calls:this.renderer.info.render.calls, triangles:this.renderer.info.render.triangles}; }
 
   getLoungePose(): LoungePose {
     const p = this.player;
     const onTerrace = this.mode === "fpv" && Math.abs(p.feetY - F2) < 0.35 && p.x > 2.1;
     const nearSwing = this.nearestSwing();
+    const beach = this.built.beach;
+    const nearBeachSeat = this.mode === "fpv" && beach.nearSeat(p.x, p.feetY, p.z);
+    const nearSand = this.mode === "fpv" && !this.beachSeated && beach.sandAt(p.x, p.feetY, p.z);
+    const nearBeach = this.mode === "fpv" && beach.proximity(p.x, p.feetY, p.z) > 0.12;
     return {
       seated: this.seated,
       nearSeat: onTerrace && Math.hypot(p.x - LOUNGE.seat.x, p.z - LOUNGE.seat.standZ) < 1.55,
@@ -588,11 +633,15 @@ export class TourEngine {
       telescopeName: TELESCOPE_TARGETS[this.telescopeIndex].name,
       telescopeZoom: Math.round(this.telescopeZoom * 10) / 10,
       snowPlay: this.canPlayInSnow(),
+      nearBeach,
+      nearSand,
+      nearBeachSeat,
+      beachSeated: this.beachSeated,
     };
   }
 
   private nearestSwing() {
-    if (this.mode !== "fpv" || this.seated || this.swingRide) return null;
+    if (this.mode !== "fpv" || this.seated || this.beachSeated || this.swingRide) return null;
     const p = this.player;
     return this.built.swings.find((ride) => Math.abs(p.feetY - ride.floor) < 0.3 &&
       Math.hypot(p.x - ride.approachX, p.z - ride.approachZ) < 1.25) ?? null;
@@ -604,7 +653,8 @@ export class TourEngine {
       8 * (pose.nearSwing === "garden" ? 1 : pose.nearSwing === "terrace" ? 2 : 0) +
       32 * (pose.riding === "garden" ? 1 : pose.riding === "terrace" ? 2 : 0) +
       128 * +pose.nearTelescope + 256 * +pose.telescopeOpen + pose.telescopeIndex * 1024 +
-      8192 * +pose.snowPlay + 16384 * Math.round(pose.telescopeZoom * 10);
+      8192 * +pose.snowPlay + 16384 * Math.round(pose.telescopeZoom * 10) +
+      32768 * +pose.nearBeachSeat + 65536 * +pose.beachSeated + 131072 * +pose.nearSand + 262144 * +pose.nearBeach;
     if (key === this.poseKey) return;
     this.poseKey = key;
     this.cb.onLoungePose?.(pose);
@@ -694,7 +744,7 @@ export class TourEngine {
   }
 
   private canPlayInSnow() {
-    if (this.mode !== "fpv" || this.tabletOpen || this.telescopeOpen || this.seated || this.swingRide) return false;
+    if (this.mode !== "fpv" || this.tabletOpen || this.telescopeOpen || this.seated || this.beachSeated || this.swingRide) return false;
     const p = this.player;
     return this.built.snow.snowAt(p.x, p.feetY, p.z);
   }
@@ -711,6 +761,19 @@ export class TourEngine {
     if (!this.canPlayInSnow()) return false;
     const p = this.player;
     return this.built.snow.buildSnowman(p.x, p.feetY, p.z, p.yaw);
+  }
+
+  /** Pack a complete little castle on dry sand just ahead of the visitor. */
+  buildSandcastle() {
+    if (this.mode !== "fpv" || this.tabletOpen || this.telescopeOpen || this.beachSeated) return false;
+    const p = this.player;
+    const built = this.built.beach.buildCastle(p.x, p.feetY, p.z, p.yaw);
+    if (built) {
+      this.stillView?.invalidate();
+      this.cb.onToast?.(`Sandcastle built · ${this.built.beach.castleCount()} on the beach`);
+      this.publishLoungePose();
+    }
+    return built;
   }
 
   private updateTelescopeCamera(dt: number) {
@@ -736,9 +799,25 @@ export class TourEngine {
 
   toggleSit() {
     if (this.tabletOpen) return;
-    if (this.swingRide || this.seated) this.standUp();
+    if (this.swingRide || this.seated || this.beachSeated) this.standUp();
+    else if (this.built.beach.nearSeat(this.player.x, this.player.feetY, this.player.z)) this.sitOnBeach();
     else if (this.nearestSwing()) this.sitOnSwing();
     else this.sitOnSofa();
+  }
+
+  sitOnBeach() {
+    if (this.tabletOpen || this.beachSeated || !this.built.beach.nearSeat(this.player.x, this.player.feetY, this.player.z)) return;
+    const seat = this.built.beach.seat;
+    const p = this.player;
+    this.beachSeated = true;
+    this.handleBlur();
+    this.touchMove.x = this.touchMove.y = 0;
+    p.x = seat.x; p.z = seat.z; p.feetY = seat.y;
+    p.vx = p.vz = 0;
+    p.targetYaw = seat.yaw; p.targetPitch = -0.035;
+    this.stillView?.invalidate();
+    this.cb.onToast?.("Sitting by the sea · F to stand");
+    this.publishLoungePose();
   }
 
   sitOnSwing() {
@@ -795,6 +874,19 @@ export class TourEngine {
       this.publishLoungePose();
       return;
     }
+    if (this.beachSeated) {
+      const seat = this.built.beach.seat;
+      const p = this.player;
+      this.beachSeated = false;
+      this.handleBlur();
+      p.x = seat.standX; p.z = seat.standZ;
+      p.feetY = p.visualY = this.built.world.supportAt(p.x, p.z, seat.y + 0.2) ?? seat.y;
+      p.vx = p.vz = 0;
+      p.targetYaw = seat.yaw; p.targetPitch = 0;
+      this.stillView?.invalidate();
+      this.publishLoungePose();
+      return;
+    }
     if (!this.seated) return;
     const s = LOUNGE.seat, p = this.player;
     this.seated = false;
@@ -814,7 +906,11 @@ export class TourEngine {
     const y = p.feetY;
     let label = "Outside · Society avenue";
 
-    if (y > F2 - 0.55) {
+    if (x > 38 && z > 42) {
+      label = x > shoreX(z) - 0.3 ? "Coast · Clear shallow water" : "Coast · Crystal beach";
+    } else if (x < -22 && z > 23 && y > .35) {
+      label = "Outside · Alpine trail";
+    } else if (y > F2 - 0.55) {
       // Terrace level
       if (x > hx(18) - 0.2 && x < hx(26) + 0.2 && z > hz(24) - 0.2 && z < hz(36) + 0.2) {
         label = "Terrace · Staircase (Mumty)";
@@ -888,6 +984,7 @@ export class TourEngine {
   private frame = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.frame);
+    if (document.hidden) { this.last = performance.now()/1000; this.sampleAt=0; return; }
     const now = performance.now() / 1000;
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
     if (gl.isContextLost()) return;
@@ -899,13 +996,14 @@ export class TourEngine {
 
     if (this.mode === "fpv") {
       this.updateWalker(dt);
-      this.built.snow.setOnFoot(!this.seated && !this.swingRide && !this.telescopeOpen);
+      this.built.snow.setOnFoot(!this.seated && !this.beachSeated && !this.swingRide && !this.telescopeOpen);
+      this.built.sky.setTelescopeView(this.telescopeOpen ? TELESCOPE_TARGETS[this.telescopeIndex].object : null, this.camera.fov);
       this.built.update(t, dt, this.player.x, this.player.feetY, this.player.z);
       if (this.swingRide) this.updateSwingCamera();
       if (this.telescopeOpen) this.updateTelescopeCamera(dt);
       this.updateHud();
       this.publishLoungePose();
-      // Continuous spatial audio cues: terrace fire bowl crackle + indoor/outdoor wind & birds
+      // Continuous spatial audio cues: terrace fire bowl crackle + waterfall + overhead Doppler airplanes
       const p = this.player;
       const fireDist = Math.hypot(p.x - LOUNGE.fire.x, p.feetY - F2, p.z - LOUNGE.fire.z);
       const fireProx = clamp(1 - fireDist / 10.5, 0, 1);
@@ -916,10 +1014,13 @@ export class TourEngine {
         p.z > hz(0) - 0.05 &&
         p.z < hz(44) + 0.05 &&
         !(p.feetY > F1 - 0.45 && p.x > hx(18) && p.x < hx(26) && p.z > hz(36));
-      const wfDist = Math.hypot(p.x + 27.2, p.feetY - 1.5, p.z - 35.8);
-      const streamDist = Math.hypot(p.x + 26.2, p.feetY, p.z - 42.0);
+      const wfDist = Math.hypot(p.x + 27.2, p.feetY - 1.5, p.z - 35.6);
+      const streamDist = Math.hypot(p.x + 25.8, p.feetY, p.z - 41.6);
       const wfProx = Math.max(clamp(1 - wfDist / 38, 0, 1), clamp(1 - streamDist / 26, 0, 1) * 0.72);
       this.cb.onAmbience?.(fireProx * fireProx, indoors ? 0.25 : 1.0, wfProx * wfProx);
+      this.cb.onBeachAudio?.(this.built.beach.proximity(p.x, p.feetY, p.z) * (indoors ? 0.2 : 1));
+      const ap = this.built.airplanes.updateAudioView(this.camera, this.built.getTimeOfDay());
+      this.cb.onAirplaneAudio?.(ap.gain, ap.doppler, ap.pan, ap.distanceNorm, ap.character);
     } else {
       // cinematic arrival: a slow lateral drift on the avenue, looking into the plot
       const a = t * 0.052;
@@ -928,7 +1029,10 @@ export class TourEngine {
       this.camera.fov = 46;
       this.camera.rotation.order = "YXZ";
       this.camera.lookAt(-0.7 + Math.sin(a * 0.7) * 0.4, 3.55, -2.1);
+      this.built.sky.setTelescopeView(null, 46);
       this.built.update(t, dt, 1e6, 0, 1e6);
+      this.built.airplanes.updateAudioView(this.camera, this.built.getTimeOfDay());
+      this.cb.onBeachAudio?.(0);
     }
 
     // Portal/room occlusion culling: hide occluded interior detail for exterior views.
@@ -941,11 +1045,25 @@ export class TourEngine {
       gl.deleteSync(this.gpuFence);
       this.gpuFence = null;
     }
-    if (this.shadowClock >= (this.softwareGL ? 1.6 : 0.9)) {
+    if (this.shadowClock >= (this.highQuality ? .85 : 3.5)) {
       this.shadowClock = 0;
       this.renderer.shadowMap.needsUpdate = true;
     }
-    this.renderer.render(this.built.scene, this.camera);
+    if(this.stillView && !this.highQuality && !this.telescopeOpen){
+      const key=[this.built.getTimeOfDay(),this.renderer.toneMappingExposure.toFixed(3),this.built.getRealism(),this.built.getRain(),this.built.getSnow(),this.built.getDiagnostics().rayCacheReady].join(':');
+      this.stillView.draw(this.renderer,this.camera,key);
+    }else this.renderer.render(this.built.scene, this.camera);
+    const sampledNow = performance.now();
+    if (!this.sampleAt) { this.sampleAt=sampledNow; this.samples=0; }
+    this.samples++;
+    if (sampledNow-this.sampleAt>1400) {
+      this.drawFps = Math.round(this.samples*1000/(sampledNow-this.sampleAt));
+      if (!this.highQuality && this.drawFps < 24) {
+        // Preserve native resolution; reduce shader and geometry work instead.
+        this.built.limitShading();
+      }
+      this.samples=0;this.sampleAt=sampledNow;
+    }
     // Do not queue another expensive frame while a software GPU is still drawing this one.
     if (this.softwareGL) {
       this.gpuFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -981,9 +1099,11 @@ export class TourEngine {
       this.updateSwingCamera();
       return;
     }
-    if (this.seated) {
-      p.visualY = damp(p.visualY, p.feetY + 1.27 - EYE, 9, dt);
-      this.camera.position.set(p.x, p.visualY + EYE, p.z);
+    if (this.seated || this.beachSeated) {
+      const seatHeight = this.beachSeated ? 1.04 : 1.27;
+      p.visualY = damp(p.visualY, p.feetY + seatHeight - EYE, 9, dt);
+      const breathing = this.beachSeated ? Math.sin(this.clock * 0.72) * 0.006 : 0;
+      this.camera.position.set(p.x, p.visualY + EYE + breathing, p.z);
       this.camera.rotation.set(p.pitch, p.yaw, 0);
       return;
     }
@@ -1070,7 +1190,9 @@ export class TourEngine {
           p.z > hz(44) + 0.1 ||
           p.z < hz(0) - 0.1;
         const snowy = outdoor && this.built.snow.snowAt(p.x, p.feetY, p.z);
-        this.cb.onStep?.(run, onStairs ? "stairs" : snowy ? "snow" : outdoor ? "outdoor" : "indoor");
+        const onSand = outdoor && this.built.beach.sandAt(p.x, p.feetY, p.z);
+        if (onSand) this.built.beach.footstep(p.x, p.feetY, p.z, p.yaw, mark % 2 === 0 ? -1 : 1);
+        this.cb.onStep?.(run, onStairs ? "stairs" : snowy ? "snow" : onSand ? "sand" : outdoor ? "outdoor" : "indoor");
       }
     }
     const bobAmt = this.feel.bob ? clamp(hSpeed / (this.feel.speed * RUN_RATIO), 0, 1) * 0.016 : 0;
@@ -1105,6 +1227,7 @@ export class TourEngine {
     document.removeEventListener("pointerlockchange", this.handlePointerLock);
     window.removeEventListener("mouseup", this.handleMouseUp);
     this.canvas.removeEventListener("mousedown", this.handleMouseDown);
+    this.canvas.removeEventListener('webglcontextlost',this.handleContextLost);
     this.canvas.removeEventListener("mousemove", this.handleMouseMoveDrag);
     this.canvas.removeEventListener("wheel", this.handleWheel);
     this.canvas.removeEventListener("touchstart", this.handleTouchStart);
@@ -1113,6 +1236,8 @@ export class TourEngine {
     this.canvas.removeEventListener("touchcancel", this.handleTouchEnd);
     if (this.locked) document.exitPointerLock?.();
     if (this.gpuFence) (this.renderer.getContext() as WebGL2RenderingContext).deleteSync(this.gpuFence);
+    this.stillView?.dispose();
+    this.built.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.canvas.remove();

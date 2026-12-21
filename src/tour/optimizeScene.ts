@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Ctx } from "./context";
 import { classifyCullZone } from "./occlusionCuller";
 
-function isDynamic(obj: THREE.Object3D): boolean {
+export function isDynamic(obj: THREE.Object3D): boolean {
   let cur: THREE.Object3D | null = obj;
   while (cur) {
     if (cur.userData && cur.userData.noMerge) return true;
@@ -17,7 +17,6 @@ function isDynamic(obj: THREE.Object3D): boolean {
       n === "clubhouse-pool-flow-water" ||
       n === "bed3-flow-water" ||
       n === "fractal garden tree" ||
-      n === "jhula" ||
       n.includes("planar-mirror") ||
       n.includes("planar-reflection") ||
       n.includes("-fallback")
@@ -58,6 +57,7 @@ export function optimizeStaticScene(ctx: Ctx) {
     if (Array.isArray(m.material)) return;
     if (!m.visible) return;
     if (isDynamic(m)) return;
+    m.userData.staticBounds = true;
 
     const geo = m.geometry;
     if (!geo || !geo.attributes.position) return;
@@ -68,14 +68,14 @@ export function optimizeStaticScene(ctx: Ctx) {
     const wp = new THREE.Vector3();
     m.getWorldPosition(wp);
     const zone = classifyCullZone(m);
-    const cellXZ = zone === "far-exterior" || zone === "architecture" ? 24 : 16;
+    const cellXZ = Math.abs(wp.x)<7 && wp.z<2 && wp.z>-13 ? 3.2 : 12;
     const cx = Math.floor(wp.x / cellXZ);
     const cy = Math.floor(wp.y / 3.4);
     const cz = Math.floor(wp.z / cellXZ);
     const hasNormal = geo.attributes.normal ? 1 : 0;
     const hasUv = geo.attributes.uv ? 1 : 0;
     const hasColor = geo.attributes.color ? 1 : 0;
-    const key = `${m.material.uuid}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}|${m.renderOrder}|${hasNormal}${hasUv}${hasColor}|${cx},${cy},${cz}|${zone}`;
+    const key = `${m.material.uuid}|${m.userData.fastMember?1:0}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}|${m.renderOrder}|${hasNormal}${hasUv}${hasColor}|${cx},${cy},${cz}|${zone}`;
 
     let bucket = buckets.get(key);
     if (!bucket) {
@@ -144,6 +144,9 @@ export function optimizeStaticScene(ctx: Ctx) {
     batch.renderOrder = bucket.renderOrder;
     batch.name = `static-batch-${zone}`;
     batch.userData.cullZone = zone;
+    batch.userData.staticBounds = true;
+    batch.userData.fastMember = bucket.meshes[0].userData.fastMember;
+    batch.matrixAutoUpdate = false;
     mergedGroup.add(batch);
 
     for (const m of toRemove) {

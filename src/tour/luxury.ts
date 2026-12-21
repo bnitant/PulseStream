@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { batchRigidPart } from "./rigidBatch";
 import { F1, F2, FH, GY, LOUNGE, STAIR, TELESCOPE, WALL_H, hx, hz, sx, sz } from "./core";
 import type { Ctx } from "./context";
 import { balconyChair, curtains, loungeChair, pottedPlant, sofa } from "./furniture";
@@ -740,6 +741,7 @@ function buildTerraceTelescope(ctx: Ctx) {
   eyepiece.position.set(0, 0, -0.95);
   tube.add(eyepiece);
   ctx.world.box(TELESCOPE.x - 0.56, TELESCOPE.x + 0.56, TELESCOPE.z - 0.56, TELESCOPE.z + 0.56, F2, F2 + 1.58, "terrace telescope");
+  batchRigidPart(tube);
   ctx.telescopes.push({ group: g, tube, eyepiece, x: TELESCOPE.x, z: TELESCOPE.z, floor: F2 });
 }
 

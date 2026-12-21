@@ -11,6 +11,8 @@ export interface SoundHooks {
   bump(strength: number): void;
   /** Snow play: a thrown ball's whoosh, its soft burst, and packing a snowman. */
   snow?(kind: "throw" | "hit" | "pack", volume: number): void;
+  /** Soft granular packing and pattering when a visitor builds a sandcastle. */
+  sandcastle?(): void;
 }
 
 export interface Animated {
@@ -57,6 +59,9 @@ export interface Ctx {
   skyEnv?: THREE.Texture;
   sfx?: SoundHooks;
   isNight?: () => boolean;
+  dayMode?: () => "day" | "afternoon" | "night";
+  fogColor?: () => THREE.Color;
+  highFidelity?: () => boolean;
   /** House-wide realism effects controller (planar reflections, AO, particles, flow water, shaders). */
   realism?: RealismEffectsController;
 }

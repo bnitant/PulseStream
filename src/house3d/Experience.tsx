@@ -140,7 +140,7 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
   const [tabletOpen, setTabletOpen] = useState(false);
   const [tabletUsed, setTabletUsed] = useState(false);
   const [songIndex, setSongIndex] = useState(0);
-  const [pose, setPose] = useState<LoungePose>({ nearSeat: false, nearTablet: false, seated: false, nearSwing: null, riding: null, nearTelescope: false, telescopeOpen: false, telescopeIndex: 0, telescopeName: "Moon", telescopeZoom: 1, snowPlay: false });
+  const [pose, setPose] = useState<LoungePose>({ nearSeat: false, nearTablet: false, seated: false, nearSwing: null, riding: null, nearTelescope: false, telescopeOpen: false, telescopeIndex: 0, telescopeName: "Moon", telescopeZoom: 1, snowPlay: false, nearBeach: false, nearSand: false, nearBeachSeat: false, beachSeated: false });
   const changeTablet = useCallback((open: boolean) => {
     tabletOpenRef.current = open;
     engineRef.current?.setTabletOpen(open);

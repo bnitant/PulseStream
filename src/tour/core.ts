@@ -101,6 +101,7 @@ export class CollisionWorld {
   boxes: Collider[] = [];
   floors: FloorRect[] = [];
   ramps: Ramps[] = [];
+  terrainHeight?: (x:number,z:number) => number | null;
 
   box(
     minX: number,
@@ -149,10 +150,12 @@ export class CollisionWorld {
    * when walking toward them and never teleport up to a first-floor slab.
    */
   supportAt(x: number, z: number, feetY: number): number | null {
-    if (x < -55 || x > 55 || z < -35 || z > 68) return null;
+    if (x < -190 || x > 130 || z < -60 || z > 125) return null;
     let best = -Infinity;
     let found = false;
     const stair = this.inStairHole(x, z);
+    const land = this.terrainHeight?.(x, z) ?? null;
+    if (land !== null && land > feetY + STEP_UP) return null;
 
     const consider = (h: number) => {
       if (h > feetY + STEP_UP) return;
@@ -162,6 +165,7 @@ export class CollisionWorld {
       }
     };
 
+    if (land !== null) consider(land);
     for (const fl of this.floors) {
       if (x < fl.minX || x > fl.maxX || z < fl.minZ || z > fl.maxZ) continue;
       if (stair && Math.abs(fl.y - GY) < 0.02) continue;
@@ -247,7 +251,8 @@ export const STOPS: TeleportStop[] = [
   { id: "car_gate", label: "Car gate", group: "Outside", x: 5.1, z: 14.64, floor: 0, yaw: yawTo(0.05, -9), pitch: 0.01, blurb: "Wide second gate (G2) with its own paved apron across the footpath — no signpost or lamp stands in its way. It swings open as you approach." },
   { id: "garden", label: "Garden & jhula", group: "Garden", x: -4.6, z: 9.6, floor: 0, yaw: yawTo(-1.2, -1.9), pitch: -0.02, blurb: "A lawn, layered rose beds and a teak jhula tucked between the plants and the cars — and turned to face them." },
   { id: "fractal-tree", label: "Garden tree", group: "Garden", x: -3.0, z: 6.2, floor: 0, yaw: yawTo(-5.38, -2.73), pitch: 0.19, blurb: "A branching garden tree with textured bark and individually masked leaves." },
-  { id: "waterfall", label: "Park waterfall", group: "Outside", x: -20.5, z: 32.5, floor: 0, yaw: yawTo(-8.5, 4.2), pitch: 0.1, blurb: "A rocky mountain across the park feeds a cascading waterfall with live splash physics and a winding stream flowing under the stone culvert out of town." },
+  { id: "waterfall", label: "Park waterfall", group: "Outside", x: -6.4, z: 32, floor: 0, yaw: yawTo(-36, 10), pitch: 0.43, blurb: "A 48 m cascade drops through three granite ledges into a forest of spruce, pine, larch and ferns. Follow the water down to the stone footbridge." },
+  { id: "beach", label: "Crystal beach", group: "Coast", x: 52.2, z: 69, floor: 0.85, yaw: yawTo(18, 1), pitch: -0.025, blurb: "Clear shallow water, warm sand and rolling surf. C builds a sandcastle; F sits on the woven beach mat." },
   { id: "parking", label: "Carport", group: "Garden", x: 6.8, z: 11.7, floor: 0, yaw: yawTo(-2.2, -5.2), pitch: -0.02, blurb: "A grand tourer, the family SUV and a superbike share a slatted teak carport." },
   { id: "entrance", label: "Main entrance", group: "Ground floor", x: hx(20.6), z: hz(48.3), floor: 0, yaw: yawTo(0.2, -5), blurb: "Double teak doors open into a stone foyer, with the living room to the west." },
   { id: "foyer", label: "Foyer & stairs", group: "Ground floor", x: 0.05, z: 0.1, floor: GY, yaw: yawTo(0.2, -4), blurb: "The stair rises ahead-right. The wide hall arch leads to the private rooms." },
@@ -270,7 +275,7 @@ export const STOPS: TeleportStop[] = [
   { id: "laundry", label: "Laundry", group: "First floor", x: 5.05, z: -5.55, floor: F1, yaw: yawTo(-0.7, -1.2), pitch: -0.34, blurb: "Washer, dryer, folding counter and linen storage, tucked off the upper hall." },
   { id: "balcony", label: "Balcony", group: "First floor", x: 0.61, z: -0.4, floor: F1, yaw: yawTo(0, 6), pitch: -0.04, blurb: "Two chairs with a clear walk between them, straight to the glass rail." },
   { id: "terrace", label: "Terrace door", group: "Terrace", x: 1.22, z: -5.38, floor: F2, yaw: yawTo(2.95, 3.9), pitch: -0.02, blurb: "Follow the east side of the stair tower to the listening lounge." },
-  { id: "telescope", label: "Telescope", group: "Terrace", x: 0.0, z: -7.15, floor: F2, yaw: yawTo(-0.35, -1), pitch: 0.46, blurb: "The telescope stands in front of the solar array. At night Gargantua, Andromeda & Whirlpool galaxies and the planets arc overhead: G looks through it, drag turns the target, scroll or pinch zooms, arrows sweep west→east." },
+  { id: "telescope", label: "Telescope", group: "Terrace", x: 0.0, z: -7.15, floor: F2, yaw: yawTo(-0.35, -1), pitch: 0.46, blurb: "The telescope stands in front of the solar array. At night the live orbiting ISS, Gargantua, galaxies, Earth and the planets arc overhead: G looks through it, drag turns the target, scroll or pinch zooms." },
   { id: "jhula", label: "Terrace jhula", group: "Terrace", x: -3.5, z: 0.3, floor: F2, yaw: yawTo(0, -2.2), pitch: -0.01, blurb: "The long three-seat jhula on its own lawn, under a slatted pergola with string lights." },
   { id: "skylounge", label: "Sky lounge", group: "Terrace", x: 3.55, z: -5.2, floor: F2, yaw: yawTo(0.082, 1), pitch: -0.04, blurb: "Step under the pergola. F seats you on the sofa; T opens the listening tablet beside the fire bowl." },
 ];

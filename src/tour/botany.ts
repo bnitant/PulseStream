@@ -107,7 +107,8 @@ export function buildTreeCanopy(
   wood.castShadow = castBranchShadow;
   wood.receiveShadow = true;
   wood.name = "procedural tree branches";
-  groupTarget.add(wood);
+  const close = new THREE.Group();
+  close.add(wood);
 
   // One fuller multi-plane spray per tip keeps canopies lush while cutting alpha overdraw by ~3×.
   // Alpha-tested leaf cards skip shadow-map passes (trunks + contact AO cast soft ground shadows fast).
@@ -145,7 +146,11 @@ export function buildTreeCanopy(
   leaves.castShadow = false;
   leaves.receiveShadow = true;
   leaves.name = "alpha-masked foliage";
-  groupTarget.add(leaves);
+  close.add(leaves);
+  // Keep the complete trunk and canopy at every distance. Replacing these with
+  // a crown-only billboard made trees visibly shrink as soon as the LOD switched.
+  // Frustum culling still skips trees outside the view without changing their size.
+  groupTarget.add(close);
 }
 
 /** Shared pot builder: tapered lathe-style pot with rim and real soil disc. */

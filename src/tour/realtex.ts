@@ -135,12 +135,17 @@ const SOURCES: Record<TextureName, string> = {
 
 const loader = new THREE.TextureLoader();
 const cache = new Map<string, THREE.Texture>();
+const originals = new Map<TextureName, THREE.Texture>();
 
 export function realTexture(name: TextureName, repeat: [number, number] = [1, 1]): THREE.Texture {
   const key = `${name}|${repeat[0]}x${repeat[1]}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const tex = loader.load(SOURCES[name]);
+  let source=originals.get(name);
+  if(!source){source=loader.load(SOURCES[name],()=>{
+    for(const texture of cache.values()) if(texture.source===source?.source) texture.needsUpdate=true;
+  }); originals.set(name,source);}
+  const tex = source.clone();
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeat[0], repeat[1]);

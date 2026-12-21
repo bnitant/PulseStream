@@ -19,6 +19,7 @@ import {
 } from "./core";
 import type { Ctx } from "./context";
 import { curtains } from "./furniture";
+import { batchRigidPart } from './rigidBatch';
 import { box, cyl, group, planeMesh, rbox } from "./lib";
 
 type Axis = "x" | "z";
@@ -242,6 +243,8 @@ export function addDoorLeaf(
   }
 
   // A custom trigger point lets wide gates open only when someone stands at their middle.
+  batchRigidPart(leaf);
+  pivot.userData.motionBounds = new THREE.Box3(new THREE.Vector3(hinge.x-width-.13,hinge.y-.1,hinge.z-width-.13),new THREE.Vector3(hinge.x+width+.13,hinge.y+height+.1,hinge.z+width+.13));
   const range = opt.trigger ? (opt.range ?? 2.35) : Math.max(opt.range ?? 2.35, 2.35);
   const mid = opt.trigger ?? hinge.clone().add(new THREE.Vector3((dirX * width) / 2, 0, (dirZ * width) / 2));
   let open = 0;
@@ -313,6 +316,7 @@ function addSlidingDoor(ctx: Ctx, spec: WallSpec, a: number, b: number, bottom: 
     box(p, w, 0.06, 0.045, M.trim, 0, ph - 0.01, 0, { cast: false });
     for (const e of [-1, 1]) box(p, 0.05, ph, 0.045, M.trim, e * (w / 2 - 0.025), ph / 2 + 0.015, 0, { cast: false });
     for (const f of [-1, 1]) box(p, 0.02, 0.5, 0.02, M.brass, -s * (w / 2 - 0.09), 1.05, f * 0.04, { cast: false });
+    batchRigidPart(p);
     panels.push(p);
   }
   const cx = alongX ? mid : spec.at;
@@ -448,6 +452,7 @@ function buildWall(ctx: Ctx, spec: WallSpec) {
     }
     if (!spec.noCollide) ctx.world.box(px - w / 2, px + w / 2, pz - d / 2, pz + d / 2, bottom, top, spec.tag ?? "wall");
     m.name = spec.tag ?? "wall";
+    m.userData.traceSolid = !spec.mat.transparent;
   };
 
   let cursor = from;
@@ -663,6 +668,7 @@ function slabPiece(
     receive: true,
   });
   b.name = "slab";
+  b.userData.traceSolid = !mat.transparent;
   if (topMat) {
     const t = box(g, xMax - xMin, 0.008, zMax - zMin, topMat, (xMin + xMax) / 2, yTop + 0.004, (zMin + zMax) / 2, {
       cast: false,

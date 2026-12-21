@@ -28,6 +28,7 @@ import { poissonDisk2D } from "./pilotMath";
 import { addPlanarMirror, applySubsurface, applyTextureSplatting, createFlowWaterMaterial } from "./realism";
 import { addRealisticBush } from "./bushSystem";
 import { buildParkMountainAndWaterfall } from "./parkWaterfall";
+import { batchRigidPart } from './rigidBatch';
 
 const PX0 = sx(0);
 const PX1 = sx(60);
@@ -522,6 +523,7 @@ function jhula(
   }
 
   /* --------------------------------- chains --------------------------------- */
+  batchRigidPart(seat);
   const chains: THREE.Group[] = [];
   for (const s of [-1, 1]) {
     for (const cz of [zRear, zFront]) {
@@ -532,6 +534,7 @@ function jhula(
       mesh(link, new THREE.TorusGeometry(0.026, 0.007, 6, 14), M.brass, 0, -chainLen + 0.02, 0, { ry: Math.PI / 2, cast: false });
       const beads = Math.floor(chainLen / 0.27);
       for (let i = 1; i < beads; i++) ball(link, 0.024, M.brass, 0, -(i / beads) * chainLen, 0, { sy: 1.35, seg: 8, cast: false });
+      batchRigidPart(link);
       chains.push(link);
     }
   }
@@ -1255,8 +1258,8 @@ function neighbourVilla(
 function parkAndClub(ctx: Ctx) {
   const G = groundMats();
   const M = ctx.mats;
-  // park lawn across the avenue (extending smoothly around the mountain base)
-  plane(ctx, G.lawn, -48, 2.5, WALK_S1 + 0.06, 46, 0.018);
+  // park lawn across the avenue (extending seamlessly beneath and around the entire mountain base)
+  plane(ctx, G.lawn, -102, 2.5, WALK_S1 + 0.06, 62, 0.018);
   plane(ctx, G.lawnDark, 2.5, 6, WALK_S1 + 0.06, 27, 0.019);
   // pale gravel promenade winding through the park
   steppingPath(ctx, [
@@ -1313,12 +1316,12 @@ function parkAndClub(ctx: Ctx) {
   }
   // Scenic mountain, multi-tier waterfall, real physics splashes, and winding stream flowing out of town
   buildParkMountainAndWaterfall(ctx);
-  // park trees and flower drifts (re-positioned clear of the mountain & waterfall shore)
-  tree(ctx, -22.8, 43.2, 1.25, "neem", false);
+  // park trees and flower drifts (positioned cleanly clear of the mountain, waterfall shore & stream)
+  tree(ctx, -17.8, 43.4, 1.25, "neem", false);
   tree(ctx, -9.5, 41, 1.3, "mango", false);
   tree(ctx, -2.7, 39.5, 1.05, "frangipani", false);
-  tree(ctx, -21.8, 25.2, 1.0, "ashoka", false);
-  flowerBed(ctx, -30, -17, 41.5, 43.2, PALETTES.mixed, 22, 14, 0.5);
+  tree(ctx, -18.8, 25.2, 1.0, "ashoka", false);
+  flowerBed(ctx, -17.0, -10.0, 42.2, 43.9, PALETTES.mixed, 22, 14, 0.5);
   flowerBed(ctx, -8.4, -2.8, 43.4, 44.6, PALETTES.marigold, 23, 16, 0.45);
   flowerBed(ctx, -16.6, -10.6, WALK_S1 + 1.95, WALK_S1 + 3.15, PALETTES.rose, 24, 16, 0.5);
   // clubhouse pavilion, set back on the east side with a pool on the avenue edge
@@ -1416,7 +1419,10 @@ export function buildSite(ctx: Ctx) {
   buildAvenue(ctx);
 
   // Ground base under the whole district so the horizon never shows a seam.
-  plane(ctx, G.earth, -64, 64, -40, 70, -0.02);
+  // Leave the coastal basin open: a flat earth plane here would hide the
+  // shallow seabed and make the clear water look opaque.
+  plane(ctx, G.earth, -128, 38, -62, 116, -0.02);
+  plane(ctx, G.earth, 38, 92, -62, 38, -0.02);
   // Avenue trees sit on the park verge and beside the neighbouring frontages — never on a footpath.
   for (const [tx0, tz0, kind, sc] of [
     [-29, WALK_S1 + 1.25, "neem", 1.05],
@@ -1428,20 +1434,23 @@ export function buildSite(ctx: Ctx) {
   ] as [number, number, string, number][]) {
     tree(ctx, tx0, tz0, sc, kind as "neem" | "ashoka" | "mango" | "frangipani", false);
   }
-  // Low hedge and society wall closing the park horizon, with a stone culvert opening at x = -31.8..-26.6
-  // so the mountain waterfall stream flows cleanly beneath an arch bridge out of town!
+  // Low hedge and society wall closing the park horizon, anchoring into the mountain's SE granite flank
+  // with a stone culvert opening at x = -31.8..-26.6 so the waterfall stream flows cleanly out of town.
   for (let i = 0; i < 42; i++) {
     const hxp = -54 + i * 2.65;
-    if ((hxp > -3.4 && hxp < 6) || (hxp > -32.8 && hxp < -26.0)) continue;
+    if (hxp < -32.2 || (hxp > -3.4 && hxp < 6) || (hxp > -32.8 && hxp < -26.0) || (hxp > 47 && hxp < 54)) continue;
     addRealisticBush(ctx, hxp, 0.52, 45.8, 0.62, 0.78, 1200 + i, "dark", 18);
   }
-  // West wall (-55 .. -31.8) + stone culvert arch (-31.8 .. -26.6) + East wall (-26.6 .. 55)
-  box(ctx.root, 23.2, 1.25, 0.28, M.exterior, -43.4, 0.62, 46.2, { cast: false });
-  box(ctx.root, 81.6, 1.25, 0.28, M.exterior, 14.2, 0.62, 46.2, { cast: false });
+  // The huge natural massif closes the west horizon; only the culvert and east wall remain built.
+  // Stone culvert arch (-31.8 .. -26.6) + East wall (-26.6 .. 55)
+  // A coastal opening at x = 47.5..53.5 leads to the boardwalk and beach.
+  box(ctx.root, 74.1, 1.25, 0.28, M.exterior, 10.45, 0.62, 46.2, { cast: false });
+  box(ctx.root, 1.5, 1.25, 0.28, M.exterior, 54.25, 0.62, 46.2, { cast: false });
+  for (const px of [47.5, 53.5]) box(ctx.root, 0.42, 1.55, 0.48, M.stoneDark, px, 0.77, 46.2, { cast: false });
   for (const cx0 of [-31.8, -26.6]) box(ctx.root, 0.65, 1.45, 0.55, M.stoneDark, cx0, 0.72, 46.2, { cast: false });
   box(ctx.root, 5.8, 0.36, 0.48, M.stone, -29.2, 1.28, 46.2, { cast: false });
-  ctx.world.box(-55, -31.5, 46.0, 46.4, 0, 1.3, "society wall");
-  ctx.world.box(-26.9, 55, 46.0, 46.4, 0, 1.3, "society wall");
+  ctx.world.box(-26.9, 47.5, 46.0, 46.4, 0, 1.3, "society wall");
+  ctx.world.box(53.5, 55, 46.0, 46.4, 0, 1.3, "society wall");
   // Cheap far-distance massing behind the neighbouring plots.
   for (let i = 0; i < 12; i++) {
     const bx = -52 + i * 9.6;

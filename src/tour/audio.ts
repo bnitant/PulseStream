@@ -22,6 +22,18 @@ export class Ambience {
   private fireBus: GainNode | null = null;
   private rainBus: GainNode | null = null;
   private waterfallBus: GainNode | null = null;
+  private shoreBus: GainNode | null = null;
+  private shoreFilter: BiquadFilterNode | null = null;
+  private airplaneBus: GainNode | null = null;
+  private airplaneAirLp: BiquadFilterNode | null = null;
+  private airplanePanner: StereoPannerNode | null = null;
+  private airplaneRoarLo: BiquadFilterNode | null = null;
+  private airplaneRoarHi: BiquadFilterNode | null = null;
+  private airplaneFanA: OscillatorNode | null = null;
+  private airplaneFanB: OscillatorNode | null = null;
+  private airplaneFanHarm: OscillatorNode | null = null;
+  private airplaneFanGain: GainNode | null = null;
+  private airplaneGainLevel = 0;
   private raining = false;
   private noise: AudioBuffer | null = null;
   private timer = 0;
@@ -32,6 +44,8 @@ export class Ambience {
   private lastCreak = 0;
   private fireProximity = 0;
   private waterfallProximity = 0;
+  private beachProximity = 0;
+  private nextShoreWaveAt = 0;
   private nextChirpAt = 0;
   private nextWaveAt = 0;
   private outdoorFactor = 1;
@@ -117,12 +131,105 @@ export class Ambience {
       this.loopNoise(ac, this.waterfallBus, 1550, 0.75, 0.24); // turbulent rapids & cascade
       this.loopNoise(ac, this.waterfallBus, 4200, 0.9, 0.12); // crisp splash & spray mist hiss
 
+      // Coastal surf: a continuous wash plus independently enveloped breaking waves.
+      this.shoreBus = ac.createGain();
+      this.shoreBus.gain.value = 0;
+      this.shoreFilter = ac.createBiquadFilter();
+      this.shoreFilter.type = "lowpass";
+      this.shoreFilter.frequency.value = 4200;
+      this.shoreFilter.Q.value = 0.45;
+      this.shoreBus.connect(this.shoreFilter).connect(this.master);
+      this.loopNoise(ac, this.shoreBus, 95, 0.55, 0.34);
+      this.loopNoise(ac, this.shoreBus, 430, 0.62, 0.28);
+      this.loopNoise(ac, this.shoreBus, 1450, 0.72, 0.17);
+      this.loopNoise(ac, this.shoreBus, 3600, 0.9, 0.07);
+
+      // Realistic overhead commercial jetliner sound bus: sub-bass exhaust rumble + sweeping jet wash
+      // + dual high-bypass N1 turbofan hum + atmospheric air-absorption lowpass + live stereo panning
+      this.airplaneBus = ac.createGain();
+      this.airplaneBus.gain.value = 0;
+      this.airplaneAirLp = ac.createBiquadFilter();
+      this.airplaneAirLp.type = "lowpass";
+      this.airplaneAirLp.frequency.value = 1200;
+      this.airplaneAirLp.Q.value = 0.6;
+      if (typeof ac.createStereoPanner === "function") {
+        this.airplanePanner = ac.createStereoPanner();
+        this.airplanePanner.pan.value = 0;
+        this.airplaneBus.connect(this.airplaneAirLp).connect(this.airplanePanner).connect(this.master);
+      } else {
+        this.airplaneBus.connect(this.airplaneAirLp).connect(this.master);
+      }
+
+      // Layer 1: Deep sub-bass atmospheric jet exhaust rumble
+      this.loopNoise(ac, this.airplaneBus, 78, 0.58, 0.85);
+
+      // Layer 2 & 3: Sweeping hollow aerodynamic jet-wash roar (frequency shifts live with Doppler)
+      const roarSrcA = ac.createBufferSource();
+      roarSrcA.buffer = this.noise;
+      roarSrcA.loop = true;
+      roarSrcA.playbackRate.value = 0.88;
+      this.airplaneRoarLo = ac.createBiquadFilter();
+      this.airplaneRoarLo.type = "bandpass";
+      this.airplaneRoarLo.frequency.value = 285;
+      this.airplaneRoarLo.Q.value = 0.72;
+      const roarGA = ac.createGain();
+      roarGA.gain.value = 0.58;
+      roarSrcA.connect(this.airplaneRoarLo).connect(roarGA).connect(this.airplaneBus);
+      roarSrcA.start(0, 0.2);
+
+      const roarSrcB = ac.createBufferSource();
+      roarSrcB.buffer = this.noise;
+      roarSrcB.loop = true;
+      roarSrcB.playbackRate.value = 1.24;
+      this.airplaneRoarHi = ac.createBiquadFilter();
+      this.airplaneRoarHi.type = "bandpass";
+      this.airplaneRoarHi.frequency.value = 780;
+      this.airplaneRoarHi.Q.value = 0.85;
+      const roarGB = ac.createGain();
+      roarGB.gain.value = 0.34;
+      roarSrcB.connect(this.airplaneRoarHi).connect(roarGB).connect(this.airplaneBus);
+      roarSrcB.start(0, 0.85);
+
+      // Layer 4: Subtle twin detuned N1 turbofan hum + upper compressor whine (Doppler shifted)
+      this.airplaneFanGain = ac.createGain();
+      this.airplaneFanGain.gain.value = 0.042;
+      const fanBp = ac.createBiquadFilter();
+      fanBp.type = "bandpass";
+      fanBp.frequency.value = 420;
+      fanBp.Q.value = 1.1;
+      this.airplaneFanGain.connect(fanBp).connect(this.airplaneBus);
+
+      this.airplaneFanA = ac.createOscillator();
+      this.airplaneFanA.type = "sawtooth";
+      this.airplaneFanA.frequency.value = 178;
+      const gFA = ac.createGain();
+      gFA.gain.value = 0.42;
+      this.airplaneFanA.connect(gFA).connect(this.airplaneFanGain);
+      this.airplaneFanA.start();
+
+      this.airplaneFanB = ac.createOscillator();
+      this.airplaneFanB.type = "triangle";
+      this.airplaneFanB.frequency.value = 183.5;
+      const gFB = ac.createGain();
+      gFB.gain.value = 0.46;
+      this.airplaneFanB.connect(gFB).connect(this.airplaneFanGain);
+      this.airplaneFanB.start();
+
+      this.airplaneFanHarm = ac.createOscillator();
+      this.airplaneFanHarm.type = "sine";
+      this.airplaneFanHarm.frequency.value = 510;
+      const gFH = ac.createGain();
+      gFH.gain.value = 0.24;
+      this.airplaneFanHarm.connect(gFH).connect(this.airplaneFanGain);
+      this.airplaneFanHarm.start();
+
       this.running = true;
       this.applyMode();
       this.timer = window.setInterval(() => this.tick(), 650);
       const now = performance.now();
       this.nextChirpAt = now + 3500 + Math.random() * 3000;
       this.nextWaveAt = now + 9000 + Math.random() * 7000;
+      this.nextShoreWaveAt = now + 1200 + Math.random() * 1800;
     } catch {
       this.running = false;
     }
@@ -187,6 +294,108 @@ export class Ambience {
     if (!this.ac || !this.waterfallBus) return;
     const target = this.muted ? 0 : this.waterfallProximity * 0.56 * (0.28 + 0.72 * this.outdoorFactor);
     this.waterfallBus.gain.setTargetAtTime(target, this.ac.currentTime, 0.22);
+  }
+
+  /** Distance-aware beach wash; indoor visits are naturally muffled. */
+  setBeachProximity(level: number) {
+    this.beachProximity = Math.max(0, Math.min(1, level));
+    if (!this.ac || !this.shoreBus || !this.shoreFilter) return;
+    const target = this.muted ? 0 : this.beachProximity * 0.62 * (0.18 + 0.82 * this.outdoorFactor);
+    this.shoreBus.gain.setTargetAtTime(target, this.ac.currentTime, 0.35);
+    this.shoreFilter.frequency.setTargetAtTime(this.outdoorFactor < 0.5 ? 680 : 4600, this.ac.currentTime, 0.3);
+  }
+
+  /** A breaking crest, foamy impact and long backwash, synthesized from noise. */
+  private playShoreWave() {
+    const ac = this.ac;
+    if (!ac || !this.shoreBus || !this.noise || this.muted || this.beachProximity < 0.06) return;
+    const t0 = ac.currentTime + 0.03;
+    const duration = 4.8 + Math.random() * 2.8;
+    const strength = this.beachProximity * (0.72 + Math.random() * 0.28);
+    const layers: [number, number, BiquadFilterType, number, number][] = [
+      [0.62, 240, "lowpass", 0.15, 0.2],
+      [0.92, 980, "bandpass", 0.11, 0.34],
+      [1.35, 3200, "highpass", 0.055, 0.43],
+    ];
+    for (const [rate, frequency, type, volume, peak] of layers) {
+      const source = ac.createBufferSource();
+      source.buffer = this.noise;
+      source.loop = true;
+      source.playbackRate.value = rate;
+      const filter = ac.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = type === "bandpass" ? 0.65 : 0.4;
+      filter.frequency.setValueAtTime(frequency * 0.72, t0);
+      filter.frequency.exponentialRampToValueAtTime(frequency * 1.35, t0 + duration * peak);
+      filter.frequency.exponentialRampToValueAtTime(frequency * 0.62, t0 + duration);
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume * strength), t0 + duration * peak);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+      source.connect(filter).connect(gain).connect(this.shoreBus);
+      source.start(t0, Math.random());
+      source.stop(t0 + duration + 0.05);
+    }
+  }
+
+  /** Dry grains sliding and packing as a visitor shapes a sandcastle. */
+  sandcastle() {
+    const ac = this.ac;
+    if (!ac || !this.master || !this.noise || this.muted) return;
+    const t0 = ac.currentTime;
+    for (let i = 0; i < 9; i++) {
+      const at = t0 + i * 0.075 + Math.random() * 0.035;
+      const source = ac.createBufferSource();
+      source.buffer = this.noise;
+      source.playbackRate.value = 0.55 + Math.random() * 0.45;
+      const filter = ac.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 650 + Math.random() * 1500;
+      filter.Q.value = 0.75;
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.045 + Math.random() * 0.035, at + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.11 + Math.random() * 0.08);
+      source.connect(filter).connect(gain).connect(this.master);
+      source.start(at, Math.random());
+      source.stop(at + 0.22);
+    }
+  }
+
+  /**
+   * Real-time spatial Doppler audio update for overhead commercial airliners:
+   * smoothly sweeps jet-wash frequencies, turbofan N1 blade pitch, air-absorption
+   * lowpass cutoff, indoor muffling and stereo pan as each plane crosses the sky.
+   */
+  setAirplaneAudio(gain: number, doppler: number, pan: number, distanceNorm: number, character = 0) {
+    this.airplaneGainLevel = Math.max(0, Math.min(1, gain));
+    const ac = this.ac;
+    if (!ac || !this.airplaneBus || !this.airplaneAirLp) return;
+    const now = ac.currentTime;
+    const indoorsScale = 0.22 + 0.78 * this.outdoorFactor;
+    const targetGain = this.muted ? 0 : this.airplaneGainLevel * 0.68 * indoorsScale;
+    this.airplaneBus.gain.setTargetAtTime(targetGain, now, 0.14);
+
+    // Air absorption + indoor acoustic muffling
+    const openCutoff = 460 + (1 - distanceNorm) * 3200;
+    const cutoff = this.outdoorFactor < 0.5 ? Math.min(openCutoff, 380) : openCutoff;
+    this.airplaneAirLp.frequency.setTargetAtTime(cutoff, now, 0.16);
+
+    if (this.airplanePanner) {
+      this.airplanePanner.pan.setTargetAtTime(Math.max(-0.92, Math.min(0.92, pan)), now, 0.12);
+    }
+
+    // Doppler frequency shift across turbulent roar bands + spinning turbofan harmonics
+    const d = Math.max(0.75, Math.min(1.3, doppler));
+    const charPitch = 1.0 + character * 0.24; // regional twinjet has slightly higher N1 whine than widebody
+    this.airplaneRoarLo?.frequency.setTargetAtTime(265 * d * charPitch, now, 0.14);
+    this.airplaneRoarHi?.frequency.setTargetAtTime(760 * d * charPitch, now, 0.14);
+    this.airplaneFanA?.frequency.setTargetAtTime(168 * d * charPitch, now, 0.12);
+    this.airplaneFanB?.frequency.setTargetAtTime(173.5 * d * charPitch, now, 0.12);
+    this.airplaneFanHarm?.frequency.setTargetAtTime(485 * d * charPitch, now, 0.12);
+    // Turbine fan whine is crispest on approach / overhead, softening behind the jet exhaust
+    const approachFan = d > 1.0 ? 0.055 : 0.028;
+    this.airplaneFanGain?.gain.setTargetAtTime(approachFan * (1 - distanceNorm * 0.65), now, 0.16);
   }
 
   private waterSplash() {
@@ -356,6 +565,10 @@ export class Ambience {
       this.waterSplash();
       if (Math.random() < 0.5) setTimeout(() => this.waterSplash(), 140 + Math.random() * 200);
     }
+    if (this.beachProximity > 0.06 && now >= this.nextShoreWaveAt) {
+      this.playShoreWave();
+      this.nextShoreWaveAt = now + 5200 + Math.random() * 5200;
+    }
     if (this.raining) for (let i = 0; i < 6; i++) this.rainDrop();
   }
 
@@ -366,7 +579,7 @@ export class Ambience {
    * Surface-aware footstep fired on every half stride of the walk cycle.
    * `surface` adapts tone for stairs (hollow step), outdoor lawn/pavers, or indoor stone/wood.
    */
-  step(running: boolean, surface: "indoor" | "outdoor" | "stairs" | "snow" = "indoor") {
+  step(running: boolean, surface: "indoor" | "outdoor" | "stairs" | "snow" | "sand" = "indoor") {
     const ac = this.ac;
     if (!ac || !this.master || !this.noise || this.muted) return;
     const t = ac.currentTime;
@@ -457,6 +670,14 @@ export class Ambience {
         o.start(at);
         o.stop(at + 0.28);
       }
+      return;
+    }
+
+    if (surface === "sand") {
+      // Dry grains slide rather than click; wet sand adds a short soft suction.
+      noiseBurst(t, 0.14, 0.075 * level, 0.62 + V * 0.2, "lowpass", 780 + V * 280, 0.65, 0.012);
+      noiseBurst(t + 0.025, 0.11, 0.038 * level, 1.1, "bandpass", 1650 + V * 600, 0.8, 0.015);
+      for (let i = 0; i < 4; i++) noiseBurst(t + Math.random() * 0.09, 0.025, 0.018 * level, 1.4 + Math.random(), "bandpass", 2100 + Math.random() * 1700, 1.4, 0.003);
       return;
     }
 
@@ -712,6 +933,7 @@ export class Ambience {
     this.muted = m;
     if (this.ac && this.master) {
       this.master.gain.linearRampToValueAtTime(m ? 0 : 0.55, this.ac.currentTime + 0.25);
+      this.setBeachProximity(this.beachProximity);
     }
   }
 

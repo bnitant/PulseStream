@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Ctx } from "./context";
 import { F2 } from "./core";
 import { TAU, canvasTexture, makeRng } from "./lib";
+import { buildISSModel } from "./issModel";
 
 import moonUrl from "../assets/sky/moon.jpg";
 import mercuryUrl from "../assets/sky/mercury.jpg";
@@ -44,6 +45,8 @@ export interface NightSky {
   resetBody(name: string): void;
   /** Radius to frame in the eyepiece (includes Saturn's rings). */
   viewRadius(name: string): number;
+  /** Inform sky of live telescope eyepiece target & FOV so naked-eye glint halos dim cleanly on zoom. */
+  setTelescopeView(activeObject: string | null, fovDeg: number): void;
 }
 
 interface BodyDef {
@@ -535,8 +538,10 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
     galaxyAnim.push({ mat: gMat, tilt, solidSpin: gdef.solidSpin, starPos: sPos, starData });
   }
 
-  /* ---------------- Planet Earth — rotating Blue Marble globe ---------------- */
+  /* ---------------- Planet Earth — rotating Blue Marble globe + LEO Orbiting ISS ---------------- */
   let earthSpin: THREE.Mesh | null = null;
+  let earthIssOrbitPivot: THREE.Group | null = null;
+  let earthIssCraft: ReturnType<typeof buildISSModel> | null = null;
   {
     const dir = skyPoint(EARTH.az, EARTH.el, 1);
     const toViewer = dir.clone().negate();
@@ -609,9 +614,144 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
     atmo.scale.set(EARTH.radius * 3.6, EARTH.radius * 3.6, 1);
     tilt.add(atmo);
 
+    // Real 51.6° inclined Low Earth Orbit around Planet Earth with a synchronized miniature 3D ISS!
+    const leoPlane = new THREE.Group();
+    leoPlane.name = "earth-iss-leo-plane";
+    leoPlane.rotation.z = 51.6 * DEG; // authentic ISS orbital inclination!
+    leoPlane.rotation.y = 0.42;
+    tilt.add(leoPlane);
+
+    const leoR = EARTH.radius * 1.135;
+    // Gossamer orbital track line showing the ISS Low Earth Orbit path around Earth
+    const orbitPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 96; i++) {
+      const a = (i / 96) * TAU;
+      orbitPts.push(new THREE.Vector3(Math.cos(a) * leoR, 0, Math.sin(a) * leoR));
+    }
+    const orbitGeo = new THREE.BufferGeometry().setFromPoints(orbitPts);
+    const orbitLine = new THREE.Line(
+      orbitGeo,
+      new THREE.LineBasicMaterial({ color: 0x8fd2ff, transparent: true, opacity: 0.24, depthWrite: false, fog: false, toneMapped: false }),
+    );
+    leoPlane.add(orbitLine);
+
+    earthIssOrbitPivot = new THREE.Group();
+    leoPlane.add(earthIssOrbitPivot);
+
+    earthIssCraft = buildISSModel("mini");
+    earthIssCraft.root.scale.setScalar(0.115);
+    earthIssCraft.root.position.set(leoR, 0, 0);
+    // Right-handed LVLH orientation: nadir (-Y) inward toward Earth (-X), nose (+Z) forward along orbital velocity (-Z)
+    earthIssCraft.root.quaternion.setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1)),
+    );
+    earthIssOrbitPivot.add(earthIssCraft.root);
+
+    const miniGlint = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: haloTex, color: 0xfff1cf, opacity: 0.78 }));
+    miniGlint.position.set(leoR, 0, 0);
+    miniGlint.scale.set(0.95, 0.95, 1);
+    earthIssOrbitPivot.add(miniGlint);
+
     root.add(group);
     bodies.set(EARTH.name, { def: dummyDef(EARTH.name), pivot, mesh: globe, viewRadius: EARTH.viewRadius });
   }
+
+  /* ---------------- International Space Station (ISS) — Live Sky Pass + Telescope Target ---------------- */
+  // Visible to the naked eye at night as a brilliant steady mag -3.8 moving star gliding
+  // smoothly across the sky on a 51.6° inclined orbital arc, AND inspectable in full 3D
+  // through the terrace telescope (solar arrays, modules, Cupola, Crew Dragon, Soyuz, Canadarm2).
+  const ISS_DIST = 232;
+  const ISS_VIEW_RADIUS = 4.4;
+  const issGroup = new THREE.Group();
+  issGroup.name = "iss";
+  const issPivot = new THREE.Group();
+  issGroup.add(issPivot);
+  const issAttitude = new THREE.Group();
+  issPivot.add(issAttitude);
+
+  const skyIss = buildISSModel("high");
+  skyIss.root.scale.setScalar(0.66); // ~7.1 sky units span at dist 232 -> crisp naked-eye glint + sharp 3D telescope view
+  issAttitude.add(skyIss.root);
+
+  // Naked-eye sunlit brilliance halo + subtle 4-point star diffraction spike (auto-dims in telescope!)
+  const issGlintTex = canvasTexture(128, 128, (g) => {
+    const grad = g.createRadialGradient(64, 64, 0.5, 64, 64, 62);
+    grad.addColorStop(0, "rgba(255,255,250,1)");
+    grad.addColorStop(0.14, "rgba(255,244,214,0.92)");
+    grad.addColorStop(0.38, "rgba(255,222,165,0.34)");
+    grad.addColorStop(1, "rgba(255,205,130,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    g.globalCompositeOperation = "lighter";
+    const hSpike = g.createLinearGradient(8, 0, 120, 0);
+    hSpike.addColorStop(0, "rgba(255,245,220,0)");
+    hSpike.addColorStop(0.5, "rgba(255,248,230,0.72)");
+    hSpike.addColorStop(1, "rgba(255,245,220,0)");
+    g.fillStyle = hSpike;
+    g.fillRect(8, 62, 112, 4);
+    const vSpike = g.createLinearGradient(0, 12, 0, 116);
+    vSpike.addColorStop(0, "rgba(255,245,220,0)");
+    vSpike.addColorStop(0.5, "rgba(255,248,230,0.55)");
+    vSpike.addColorStop(1, "rgba(255,245,220,0)");
+    g.fillStyle = vSpike;
+    g.fillRect(62, 12, 4, 104);
+  });
+  const issHaloMat = new THREE.SpriteMaterial({ ...glow, map: issGlintTex, color: 0xfff5de, opacity: 0.96 });
+  const issHalo = new THREE.Sprite(issHaloMat);
+  issHalo.name = "iss-naked-eye-glint";
+  issHalo.scale.set(16.5, 16.5, 1);
+  issGroup.add(issHalo);
+
+  // Subtle translucent orbital arc trail behind the ISS for naked-eye spatial motion feel
+  const ISS_TRAIL_N = 40;
+  const issTrailArr = new Float32Array(ISS_TRAIL_N * 3);
+  const issTrailCol = new Float32Array(ISS_TRAIL_N * 3);
+  const issTrailGeo = new THREE.BufferGeometry();
+  const issTrailPosAttr = new THREE.BufferAttribute(issTrailArr, 3).setUsage(THREE.DynamicDrawUsage);
+  const issTrailColAttr = new THREE.BufferAttribute(issTrailCol, 3).setUsage(THREE.DynamicDrawUsage);
+  issTrailGeo.setAttribute("position", issTrailPosAttr);
+  issTrailGeo.setAttribute("color", issTrailColAttr);
+  const issTrailMat = new THREE.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.32,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+  });
+  const issTrail = new THREE.Line(issTrailGeo, issTrailMat);
+  issTrail.name = "iss-orbital-trail";
+  issTrail.frustumCulled = false;
+  root.add(issTrail);
+
+  root.add(issGroup);
+  bodies.set("iss", { def: dummyDef("iss"), pivot: issPivot, mesh: skyIss.root.children[0] as THREE.Mesh, viewRadius: ISS_VIEW_RADIUS });
+
+  // Compute an authentic 51.6°-inclined great-circle sky pass for the ISS (WSW -> high north zenith -> ENE)
+  const issPassPos = (u: number, out: THREE.Vector3) => {
+    // u in [0..1] sweeps az from -108° (WSW) through -4° (high N overhead) to +102° (ENE)
+    // while elevation arches smoothly from 18° up to 66° peak and back to 18°.
+    const az = THREE.MathUtils.lerp(-108, 102, u);
+    const el = 18 + Math.sin(u * Math.PI) * 48;
+    const p = skyPoint(az, el, ISS_DIST);
+    out.copy(p);
+    return out;
+  };
+  issPassPos(0.28, issGroup.position);
+  const issAhead = new THREE.Vector3();
+  const issVelDir = new THREE.Vector3();
+  const issNadirDir = new THREE.Vector3();
+  const issSideDir = new THREE.Vector3();
+  const issBasis = new THREE.Matrix4();
+  const issSunWorld = new THREE.Vector3();
+  const issEarthWorld = new THREE.Vector3();
+  const earthSunLocal = new THREE.Vector3(0.55, 0.34, 0.76).normalize();
+  const earthNadirTmp = new THREE.Vector3();
+  const sunTintColor = new THREE.Color(0xfff5de);
+  const eclipseTintColor = new THREE.Color(0xff7433);
+  let telescopeObject: string | null = null;
+  let telescopeFovDeg = 68;
 
   /* ---------------- Gargantua — Interstellar raymarched black hole ---------------- */
   // Matches the Interstellar silhouette & palette: pure Kerr-asymmetric shadow,
@@ -1006,7 +1146,7 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
       root.visible = ctx.isNight?.() ?? false;
       if (!root.visible) return;
       clock += dt;
-      curtains.forEach((mat, i) => { mat.uniforms.time.value = clock + i * 3.4; });
+      curtains.forEach((mat, i) => { aurora.children[i].visible=(ctx.highFidelity?.() ?? true)||i%4===0; mat.uniforms.time.value = clock + i * 3.4; });
       bodies.forEach((b) => { if (b.def.spin !== 0) b.mesh.rotation.y += dt * b.def.spin; });
       // Galaxies: real-life differential galactic orbital swirl + 3D orbiting star clusters
       for (const ga of galaxyAnim) {
@@ -1021,8 +1161,87 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
           ga.starPos.needsUpdate = true;
         }
       }
-      // Earth: one slow real-time rotation (~3 min per turn at sky scale)
+      // Earth: one slow real-time rotation (~3 min per turn at sky scale) + synchronized LEO ISS orbit!
       if (earthSpin) earthSpin.rotation.y += dt * 0.05;
+      if (earthIssOrbitPivot && earthIssCraft) {
+        // Real ISS circles Earth ~15.5× per day — smoothly scaled so you watch it glide around Earth in ~36 s
+        earthIssOrbitPivot.rotation.y = clock * 0.175 + 0.8;
+        earthIssCraft.root.getWorldPosition(earthNadirTmp);
+        earthNadirTmp.sub(earthSpin!.getWorldPosition(issEarthWorld)).negate().normalize();
+        earthIssCraft.setSunAndEclipse(earthSunLocal, earthNadirTmp, 0);
+      }
+
+      // Live Sky-Passing International Space Station (naked-eye mag -3.8 glide + 3D telescope tracking)
+      {
+        const PASS_PERIOD = 76; // seconds per full horizon-to-horizon orbital pass
+        const u = ((clock / PASS_PERIOD) + 0.28) % 1;
+        issPassPos(u, issGroup.position);
+        issPassPos(Math.min(1, u + 0.004), issAhead);
+
+        // True right-handed LVLH (Local Vertical Local Horizontal) orbital attitude:
+        // +Z forward along orbital velocity, -Y nadir pointing straight down toward Earth (origin), +X starboard!
+        issVelDir.subVectors(issAhead, issGroup.position).normalize();
+        issNadirDir.copy(issGroup.position).negate().normalize(); // toward Earth center
+        const zenith = issNadirDir.clone().negate();
+        issSideDir.crossVectors(zenith, issVelDir).normalize();
+        issVelDir.crossVectors(issSideDir, zenith).normalize();
+        // Slight scenic pitch/roll so all 8 gleaming copper-gold solar wings & pressurized modules catch the eye cleanly
+        issBasis.makeBasis(issSideDir, zenith, issVelDir);
+        issAttitude.quaternion.setFromRotationMatrix(issBasis);
+        issAttitude.rotateX(0.28);
+
+        // Gentle sun-tracking rotation of the 4 double-wing solar array hubs
+        const wingAngle = 0.34 + Math.sin(u * Math.PI) * 0.22;
+        for (const w of skyIss.solarWings) w.rotation.x = wingAngle;
+
+        // Subtle flashing forward Harmony orbital docking strobe
+        if (skyIss.beaconSprite) {
+          const blink = Math.pow(Math.max(0, Math.sin(clock * 4.2)), 8);
+          (skyIss.beaconSprite.material as THREE.SpriteMaterial).opacity = 0.2 + 0.8 * blink;
+        }
+
+        // Authentic Earth-shadow eclipse glow near eastern horizon (u > 0.86) and sunrise emergence (u < 0.06)
+        const viewingIss = telescopeObject === "iss";
+        skyIss.root.visible=viewingIss;
+        if(earthIssCraft)earthIssCraft.root.visible=telescopeObject==='earth';
+        const edgeEclipse = Math.max(
+          1 - THREE.MathUtils.smoothstep(u, 0.0, 0.07),
+          THREE.MathUtils.smoothstep(u, 0.86, 0.99),
+        );
+        const eclipse = viewingIss ? edgeEclipse * 0.22 : edgeEclipse;
+
+        // Orbital sunlit direction (bright gibbous lighting from upper-west) + Earthshine from below
+        issSunWorld.set(-0.55, 0.58, 0.6).normalize();
+        issEarthWorld.copy(issGroup.position).negate().normalize();
+        skyIss.setSunAndEclipse(issSunWorld, issEarthWorld, eclipse);
+
+        // Naked-eye brilliance halo: dazzling mag -3.8 star-glint when viewing with naked eye,
+        // smoothly stepping back to zero when zooming through the telescope so hardware reads razor-sharp!
+        const scopeDim = THREE.MathUtils.smoothstep(telescopeFovDeg, 6.5, 24.0);
+        const horizonFade = THREE.MathUtils.smoothstep(u, 0.0, 0.03) * (1 - THREE.MathUtils.smoothstep(u, 0.96, 1.0));
+        issHaloMat.color.copy(sunTintColor).lerp(eclipseTintColor, eclipse);
+        issHaloMat.opacity = (0.95 - eclipse * 0.62) * scopeDim * horizonFade;
+        issHalo.visible = issHaloMat.opacity > 0.015;
+        const pulse = 1.0 + Math.sin(clock * 2.2) * 0.04;
+        issHalo.scale.setScalar((15.5 - eclipse * 5.0) * pulse);
+
+        // Update faint orbital arc trail behind the ISS (naked-eye only; hides in zoomed telescope view)
+        issTrail.visible = scopeDim > 0.15 && horizonFade > 0.05;
+        if (issTrail.visible) {
+          issTrailMat.opacity = 0.28 * scopeDim * horizonFade * (1 - eclipse * 0.6);
+          for (let i = 0; i < ISS_TRAIL_N; i++) {
+            const frac = i / (ISS_TRAIL_N - 1);
+            const tu = Math.max(0, u - frac * 0.095);
+            issPassPos(tu, issAhead);
+            issTrailPosAttr.setXYZ(i, issAhead.x, issAhead.y, issAhead.z);
+            const fade = Math.pow(1 - frac, 1.8);
+            issTrailColAttr.setXYZ(i, 0.95 * fade, 0.88 * fade, 0.72 * fade);
+          }
+          issTrailPosAttr.needsUpdate = true;
+          issTrailColAttr.needsUpdate = true;
+        }
+      }
+
       // Gargantua: real-time Keplerian accretion plasma swirl + lensed star drift
       gargantuaMat.uniforms.uTime.value = clock;
       nextMeteor -= dt;
@@ -1083,6 +1302,10 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
     },
     viewRadius(name) {
       return bodies.get(name)?.viewRadius ?? 8;
+    },
+    setTelescopeView(activeObject, fovDeg) {
+      telescopeObject = activeObject;
+      telescopeFovDeg = fovDeg;
     },
   };
 }
