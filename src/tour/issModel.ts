@@ -336,16 +336,41 @@ export function buildISSModel(detail: "high" | "mini" = "high"): BuiltISS {
   const cylSeg = detail === "high" ? 20 : 10;
 
   /* ---------------- 1. Integrated Truss Structure (ITS Spine along ±X) ---------------- */
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.24, 0.26), trussMat);
-  root.add(spine);
-
-  // Truss bays & structural cross-rings + SARJ rotary drums
+  // Real ISS truss: four longerons with triangular cross-bracing, not a solid bar.
+  const trussLength = 10.6;
+  const bays = 20;
+  const bay = trussLength / bays;
+  const trussR = detail === "high" ? 0.028 : 0.045;
+  for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    const longeron = new THREE.Mesh(
+      new THREE.CylinderGeometry(trussR, trussR, trussLength, detail === "high" ? 8 : 5),
+      trussMat,
+    );
+    longeron.rotation.z = Math.PI / 2;
+    longeron.position.set(0, sy * 0.16, sz * 0.17);
+    root.add(longeron);
+  }
   if (detail === "high") {
-    for (let i = -9; i <= 9; i++) {
-      const rx = i * 0.55;
-      const ring = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.36), trussMat);
-      ring.position.x = rx;
-      root.add(ring);
+    const strut = (x: number, y0: number, z0: number, y1: number, z1: number) => {
+      const a = new THREE.Vector3(x, y0, z0), b = new THREE.Vector3(x, y1, z1);
+      const delta = b.clone().sub(a);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, delta.length(), 6), trussMat);
+      m.position.copy(a).addScaledVector(delta, 0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+      root.add(m);
+    };
+    for (let i = 0; i <= bays; i++) {
+      const x = -trussLength / 2 + i * bay;
+      strut(x, -0.16, -0.17, 0.16, -0.17);
+      strut(x, -0.16, 0.17, 0.16, 0.17);
+      strut(x, -0.16, -0.17, -0.16, 0.17);
+      strut(x, 0.16, -0.17, 0.16, 0.17);
+      if (i < bays) {
+        strut(x, -0.16, -0.17, 0.16, 0.17);
+        strut(x, 0.16, -0.17, -0.16, 0.17);
+        strut(x + bay, -0.16, -0.17, 0.16, -0.17);
+        strut(x + bay, -0.16, 0.17, 0.16, 0.17);
+      }
     }
     // Solar Alpha Rotary Joints (SARJ) octagonal metallic drums
     for (const sx of [-2.45, 2.45]) {
@@ -358,6 +383,23 @@ export function buildISSModel(detail: "high" | "mini" = "high"): BuiltISS {
     const s0 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.44, 0.48), trussMat);
     s0.position.set(0, 0.08, 0.08);
     root.add(s0);
+    // Ammonia tanks, nitrogen tanks and avionics boxes on the P/S segments
+    for (const sx of [-3.9, -2.9, 2.9, 3.9]) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 12), whiteDragonMat);
+      tank.rotation.z = Math.PI / 2;
+      tank.position.set(sx, -0.16, 0.26);
+      root.add(tank);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.14), darkMetalMat);
+      box.position.set(sx, 0.16, -0.26);
+      root.add(box);
+    }
+    // S-band / GPS antenna dishes and the truss handrail line
+    for (const sx of [-4.4, 4.4]) {
+      const dish = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.06, 14, 1, true), whiteDragonMat);
+      dish.rotation.x = -0.45;
+      dish.position.set(sx, 0.28, 0.15);
+      root.add(dish);
+    }
   }
 
   /* ---------------- 2. Eight Massive Double-Wing Photovoltaic Solar Arrays ---------------- */
@@ -385,11 +427,18 @@ export function buildISSModel(detail: "high" | "mini" = "high"): BuiltISS {
       // Central thin metallic deployment mast
       const mast = new THREE.Mesh(new THREE.BoxGeometry(0.055, wingLen + 0.16, 0.055), trussMat);
       wing.add(mast);
-      // Twin copper-gold solar blankets flanking the mast
+      // Twin copper-gold solar blankets flanking the mast; each has the three
+      // hinged segments and accordion folds of a real photovoltaic array wing.
+      const segment = wingLen / 3;
       for (const sideX of [-1, 1]) {
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(blanketW, wingLen), solarMat);
-        panel.position.x = sideX * (blanketW * 0.5 + 0.055);
-        wing.add(panel);
+        for (let seg = 0; seg < 3; seg++) {
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(blanketW, segment - 0.04), solarMat);
+          panel.position.set(sideX * (blanketW * 0.5 + 0.055), (seg - 1) * segment, 0);
+          wing.add(panel);
+          const fold = new THREE.Mesh(new THREE.BoxGeometry(blanketW + 0.03, 0.018, 0.02), trussMat);
+          fold.position.set(sideX * (blanketW * 0.5 + 0.055), (seg - 0.5) * segment, 0.01);
+          wing.add(fold);
+        }
       }
       // Tip spreader bar
       const tipBar = new THREE.Mesh(new THREE.BoxGeometry(blanketW * 2 + 0.16, 0.06, 0.07), trussMat);

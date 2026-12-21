@@ -26,6 +26,7 @@ import {
   updateRealismSunDir,
 } from "./realism";
 import { GlobalIllumination, configureSoftShadows } from "./globalIllumination";
+import { buildCoveLighting } from "./coveLighting";
 
 export type DayMode = "day" | "afternoon" | "night";
 
@@ -106,22 +107,23 @@ const PRESETS: Record<DayMode, Preset> = {
     sign: 0.45,
   },
   night: {
-    key: 0xa8c6ff,
-    keyIntensity: 0.62,
+    // Moonlight plus warm concealed-cove interior glow: never a black view.
+    key: 0xb9ceff,
+    keyIntensity: 1.15,
     keyPos: [16, 28, -14],
-    hemiSky: 0x2b3d66,
-    hemiGround: 0x121520,
-    hemiIntensity: 0.3,
-    rim: 0x5a7fc0,
-    rimIntensity: 0.2,
-    bounce: 0x33456a,
-    bounceIntensity: 0.1,
-    fog: 0x101725,
-    fogNear: 34,
-    fogFar: 128,
-    exposure: 1.2,
-    env: 0.3,
-    lamps: 1.55,
+    hemiSky: 0x425c85,
+    hemiGround: 0x363033,
+    hemiIntensity: 0.74,
+    rim: 0x7e9bd0,
+    rimIntensity: 0.34,
+    bounce: 0xffc894,
+    bounceIntensity: 0.24,
+    fog: 0x1b273b,
+    fogNear: 58,
+    fogFar: 172,
+    exposure: 1.34,
+    env: 0.62,
+    lamps: 1.7,
     sign: 1.35,
   },
 };
@@ -283,6 +285,7 @@ export function buildWorld(
   buildFirstFloor(ctx);
   buildSite(ctx);
   buildLuxury(ctx);
+  const coveLighting = buildCoveLighting(ctx);
   buildEverywhereBotany(ctx);
   flushBushSystem(ctx);
   const beach = buildBeach(ctx);
@@ -411,6 +414,7 @@ export function buildWorld(
 
   const apply = () => {
     const p = PRESETS[mode];
+    coveLighting.setMode(mode);
     key.color.copy(curKey);
     key.intensity = cur.keyIntensity * adjust.sun;
     key.position
@@ -454,6 +458,7 @@ export function buildWorld(
 
   const setTimeOfDay = (next: DayMode) => {
     if (next === mode) return;
+    coveLighting.setMode(next);
     // land the previous cross-fade before starting a new one
     base.mat.map = skies[mode];
     base.mat.needsUpdate = true;

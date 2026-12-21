@@ -236,6 +236,8 @@ export interface TeleportStop {
   yaw: number;
   pitch?: number;
   blurb?: string;
+  /** Curated camera stops are reachable from code but hidden from the Places rail. */
+  hidden?: boolean;
 }
 
 /** Degrees, north = -z. View direction yaw: 0 looks toward -z. */
@@ -247,6 +249,7 @@ export const yawTo = (dx: number, dz: number) => Math.atan2(-dx, -dz);
  */
 export const STOPS: TeleportStop[] = [
   { id: "arrival", label: "Society avenue", group: "Outside", x: 0.75, z: 14.64, floor: 0, yaw: yawTo(-0.9, -15), pitch: 0.02, blurb: "The arrival: plot 60′ × 90′ on a tree-lined society avenue, with a proper footpath, zebra crossing west of the main gate and neighbours out walking." },
+  { id: "cinematic", label: "Cinematic arrival", group: "Outside", x: 18.5, z: 23.6, floor: 0, yaw: yawTo(-34, 16), pitch: -0.035, hidden: true, blurb: "A composed view across the avenue: the courtyard house glows on the right while the alpine waterfall and forest rise to the left." },
   { id: "gate", label: "Main gate", group: "Outside", x: 0.3, z: sz(86), floor: 0, yaw: yawTo(0.1, -8), blurb: "G1 main entrance ahead. The garden lies west, the wide car gate G2 east." },
   { id: "car_gate", label: "Car gate", group: "Outside", x: 5.1, z: 14.64, floor: 0, yaw: yawTo(0.05, -9), pitch: 0.01, blurb: "Wide second gate (G2) with its own paved apron across the footpath — no signpost or lamp stands in its way. It swings open as you approach." },
   { id: "garden", label: "Garden & jhula", group: "Garden", x: -4.6, z: 9.6, floor: 0, yaw: yawTo(-1.2, -1.9), pitch: -0.02, blurb: "A lawn, layered rose beds and a teak jhula tucked between the plants and the cars — and turned to face them." },

@@ -125,6 +125,28 @@ function discStampTex() {
   return tex;
 }
 
+/** Visible shaded boot impression laid over settled snow as a soft decal. */
+function bootDecalTex() {
+  const tex = canvasTexture(128, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.filter = "blur(2.2px)";
+    g.fillStyle = "rgba(54,76,112,0.55)";
+    g.beginPath(); g.ellipse(78, 32, 38, 20, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(31, 32, 22, 17, 0, 0, TAU); g.fill();
+    g.filter = "blur(1px)";
+    g.fillStyle = "rgba(26,44,76,0.55)";
+    g.beginPath(); g.ellipse(78, 32, 31, 14, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(31, 32, 16, 12, 0, 0, TAU); g.fill();
+    g.filter = "none";
+    g.strokeStyle = "rgba(235,244,255,0.32)";
+    g.lineWidth = 1.6;
+    for (let x = 54; x < 108; x += 8) { g.beginPath(); g.moveTo(x, 17); g.lineTo(x + 3, 32); g.lineTo(x, 47); g.stroke(); }
+    for (let x = 18; x < 44; x += 8) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x, 44); g.stroke(); }
+  });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** Irregular splat left where a snowball bursts against a wall. */
 function splatTex() {
   const rnd = makeRng(611);
@@ -398,7 +420,7 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
           float snowNear = 1.0 - smoothstep(26.0, 44.0, snowDist);
           // Footprints, craters and scuffs come from the compression map.
           vec2 snowUv = (snowXZ - uRect.xy) * uRect.zw;
-          float snowPress = texture2D(uMask, snowUv).r * snowNear;
+          float snowPress = texture2D(uMask, snowUv).r * (1.0 - smoothstep(34.0, 62.0, distance(cameraPosition, vSnowW)));
           vec2 snowGrad = vec2(
             texture2D(uMask, snowUv + vec2(uTexel, 0.0)).r - texture2D(uMask, snowUv - vec2(uTexel, 0.0)).r,
             texture2D(uMask, snowUv + vec2(0.0, uTexel)).r - texture2D(uMask, snowUv - vec2(0.0, uTexel)).r
@@ -407,7 +429,8 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
           // drifts break up the tiling. Packed snow is denser: bluer and darker than powder.
           float snowDrift = texture2D(uNoise, snowXZ * 0.11 + 0.71).g;
           diffuseColor.rgb *= 1.1 + 0.16 * snowDrift;
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.46, 0.57, 0.8), snowPress);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.30, 0.42, 0.66), clamp(snowPress * 1.35, 0.0, 1.0));
+          diffuseColor.rgb *= 1.0 + dot(snowGrad, vec2(12.0, -12.0)) * 0.06;
           // While the cover is still thin a footprint goes right through to the ground.
           diffuseColor.a *= snowCover * (1.0 - snowPress * (1.0 - snowDeep) * 0.92);`,
         )
@@ -577,6 +600,45 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
   };
   const stamp = (f: SnowField, st: SnowStamp) => {
     if (f.pending.length < 400) f.pending.push(st);
+  };
+
+  // Persistent, individually readable boot prints on top of the snow sheet.
+  const BOOT_MAX = 128;
+  const bootGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const bootMat = new THREE.MeshBasicMaterial({
+    map: bootDecalTex(), transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    toneMapped: false, side: THREE.DoubleSide, fog: false,
+  });
+  const bootPrints = new THREE.InstancedMesh(bootGeo, bootMat, BOOT_MAX);
+  bootPrints.name = "snow-boot-footprints";
+  bootPrints.frustumCulled = false;
+  bootPrints.renderOrder = 3;
+  ctx.root.add(bootPrints);
+  const bootDummy = new THREE.Object3D();
+  const bootLife = new Float32Array(BOOT_MAX);
+  let bootCursor = 0;
+  const clearBootPrints = () => {
+    bootDummy.position.set(0, -1000, 0);
+    bootDummy.rotation.set(0, 0, 0);
+    bootDummy.scale.setScalar(0.0001);
+    bootDummy.updateMatrix();
+    for (let i = 0; i < BOOT_MAX; i++) {
+      bootPrints.setMatrixAt(i, bootDummy.matrix);
+      bootLife[i] = 0;
+    }
+    bootPrints.instanceMatrix.needsUpdate = true;
+  };
+  clearBootPrints();
+  const addBootPrint = (x: number, y: number, z: number, ang: number, side: number) => {
+    const i = bootCursor++ % BOOT_MAX;
+    bootDummy.position.set(x, y + 0.022, z);
+    bootDummy.rotation.set(0, -ang, 0);
+    bootDummy.scale.set(0.36, 1, 0.155 * (side >= 0 ? 1 : -1));
+    bootDummy.updateMatrix();
+    bootPrints.setMatrixAt(i, bootDummy.matrix);
+    bootLife[i] = 1;
+    bootPrints.instanceMatrix.needsUpdate = true;
   };
 
   // Loose powder: one pooled particle cloud for kicked-up snow, throws and impacts.
@@ -924,7 +986,9 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
             const uz = dz / moved;
             const fx = px - uz * 0.105 * footSide;
             const fz = pz + ux * 0.105 * footSide;
-            stamp(f, { foot: true, x: fx, z: fz, len: 0.33, wid: 0.14 * footSide, ang: Math.atan2(uz, ux) + footSide * 0.07, strength: 0.86 });
+            const bootAng = Math.atan2(uz, ux) + footSide * 0.07;
+            stamp(f, { foot: true, x: fx, z: fz, len: 0.35, wid: 0.15 * footSide, ang: bootAng, strength: 0.94 });
+            addBootPrint(fx, py, fz, bootAng, footSide);
             puff(fx + ux * 0.12, py + 0.08, fz + uz * 0.12, speed > 5.5 ? 8 : 4, 0.6 + speed * 0.09, ux * 0.45, 0.45, uz * 0.45, 0.035);
           }
         }
@@ -1006,6 +1070,24 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
       const refill = snowing && fadeClock > 0.8;
       if (refill) fadeClock = 0;
       flushStamps(refill);
+
+      // Fresh snowfall slowly covers old boot decals; melt clears them completely.
+      if (accumulation <= 0.08) clearBootPrints();
+      else {
+        const decay = dt * (refill ? 0.006 : 0.0016);
+        for (let i = 0; i < BOOT_MAX; i++) {
+          if (bootLife[i] <= 0) continue;
+          bootLife[i] -= decay;
+          if (bootLife[i] > 0) continue;
+          bootPrints.getMatrixAt(i, bootDummy.matrix);
+          bootDummy.matrix.decompose(bootDummy.position, bootDummy.quaternion, bootDummy.scale);
+          bootDummy.scale.set(0.0001, 0.0001, 0.0001);
+          bootDummy.position.y = -1000;
+          bootDummy.updateMatrix();
+          bootPrints.setMatrixAt(i, bootDummy.matrix);
+          bootPrints.instanceMatrix.needsUpdate = true;
+        }
+      }
     },
   });
 

@@ -1173,8 +1173,11 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
 
       // Live Sky-Passing International Space Station (naked-eye mag -3.8 glide + 3D telescope tracking)
       {
-        const PASS_PERIOD = 76; // seconds per full horizon-to-horizon orbital pass
-        const u = ((clock / PASS_PERIOD) + 0.28) % 1;
+        // A real ISS pass lasts roughly 5-6 minutes and appears to accelerate
+        // overhead, then decelerate toward the horizon.
+        const PASS_PERIOD = 330;
+        const cycle = ((clock / PASS_PERIOD) + 0.16) % 1;
+        const u = cycle * cycle * (3 - 2 * cycle) * 0.68 + 0.16;
         issPassPos(u, issGroup.position);
         issPassPos(Math.min(1, u + 0.004), issAhead);
 
@@ -1190,9 +1193,10 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
         issAttitude.quaternion.setFromRotationMatrix(issBasis);
         issAttitude.rotateX(0.28);
 
-        // Gentle sun-tracking rotation of the 4 double-wing solar array hubs
-        const wingAngle = 0.34 + Math.sin(u * Math.PI) * 0.22;
-        for (const w of skyIss.solarWings) w.rotation.x = wingAngle;
+        // Solar Alpha Rotary Joints track the sun, with independent beta gimbal bias.
+        issSunWorld.set(-0.55, 0.58, 0.6).normalize();
+        const wingAngle = 0.18 + 0.3 * Math.sin(clock * 0.11) + Math.sin(u * Math.PI) * 0.12;
+        skyIss.solarWings.forEach((w, i) => { w.rotation.x = wingAngle + (i % 2 ? 0.06 : -0.06); });
 
         // Subtle flashing forward Harmony orbital docking strobe
         if (skyIss.beaconSprite) {
@@ -1210,8 +1214,7 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
         );
         const eclipse = viewingIss ? edgeEclipse * 0.22 : edgeEclipse;
 
-        // Orbital sunlit direction (bright gibbous lighting from upper-west) + Earthshine from below
-        issSunWorld.set(-0.55, 0.58, 0.6).normalize();
+        // Orbital sunlit direction + Earthshine from below
         issEarthWorld.copy(issGroup.position).negate().normalize();
         skyIss.setSunAndEclipse(issSunWorld, issEarthWorld, eclipse);
 
@@ -1220,10 +1223,14 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
         const scopeDim = THREE.MathUtils.smoothstep(telescopeFovDeg, 6.5, 24.0);
         const horizonFade = THREE.MathUtils.smoothstep(u, 0.0, 0.03) * (1 - THREE.MathUtils.smoothstep(u, 0.96, 1.0));
         issHaloMat.color.copy(sunTintColor).lerp(eclipseTintColor, eclipse);
-        issHaloMat.opacity = (0.95 - eclipse * 0.62) * scopeDim * horizonFade;
+        // Apparent magnitude rises toward culmination; a real pass also glints
+        // slowly as the large solar arrays change phase angle to the observer.
+        const culmination = Math.pow(Math.sin(u * Math.PI), 0.55);
+        const phaseGlint = 0.88 + 0.12 * Math.sin(clock * 0.37 + 1.2);
+        issHaloMat.opacity = (0.36 + culmination * 0.6) * (1 - eclipse * 0.78) * scopeDim * horizonFade * phaseGlint;
         issHalo.visible = issHaloMat.opacity > 0.015;
-        const pulse = 1.0 + Math.sin(clock * 2.2) * 0.04;
-        issHalo.scale.setScalar((15.5 - eclipse * 5.0) * pulse);
+        const pulse = 1.0 + Math.sin(clock * 2.2) * 0.035;
+        issHalo.scale.setScalar((10.5 + culmination * 6 - eclipse * 4.0) * pulse);
 
         // Update faint orbital arc trail behind the ISS (naked-eye only; hides in zoomed telescope view)
         issTrail.visible = scopeDim > 0.15 && horizonFade > 0.05;

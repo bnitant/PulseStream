@@ -145,24 +145,52 @@ function makeOceanMaterial() {
       varying vec3 vWorld;
       varying vec3 vNormalW;
       varying float vCrest;
-      float oceanWave(vec2 p){
+      varying float vSteep;
+      float shoreD(vec2 p){return p.x-(63.+sin(p.y*.055)*2.4+sin(p.y*.17)*.55);}
+      // Trochoidal/ Gerstner-like trains: sharpened crests, long flat troughs,
+      // shoaling amplitude as depth falls, and small horizontal orbital shifts.
+      vec3 oceanWave(vec2 p){
         float t=uTime;
-        vec2 q=p+vec2(sin(p.y*.19)+sin(p.y*.47)*.3,cos(p.x*.16)+sin(p.x*.39)*.25)*1.2;
-        float w=sin(dot(q,normalize(vec2(1.,.18)))*.42-t*.72)*.17;
-        w+=sin(dot(q,normalize(vec2(.72,-.69)))*.86-t*1.05)*.072;
-        w+=sin(dot(q,normalize(vec2(.94,.34)))*1.55-t*1.42)*.024;
-        return w*(.78+.22*sin(p.x*.09+p.y*.13));
+        float d=shoreD(p);
+        float shoal=1.-.62*smoothstep(0.,7.,d);
+        float envelope=.78+.22*sin(p.x*.09+p.y*.13);
+        vec2 drift=vec2(0.);
+        float h=0.;
+        vec2 dirs[4];
+        dirs[0]=normalize(vec2(1.,.16));
+        dirs[1]=normalize(vec2(.83,-.56));
+        dirs[2]=normalize(vec2(.96,.28));
+        dirs[3]=normalize(vec2(.74,.67));
+        float ks[4]; ks[0]=.39; ks[1]=.83; ks[2]=1.55; ks[3]=3.1;
+        float amps[4]; amps[0]=.31; amps[1]=.13; amps[2]=.055; amps[3]=.018;
+        float speeds[4]; speeds[0]=.72; speeds[1]=1.03; speeds[2]=1.44; speeds[3]=2.1;
+        for(int i=0;i<4;i++){
+          vec2 dir=dirs[i];float k=ks[i];float a=amps[i]*shoal*envelope;
+          float phase=dot(p,dir)*k-t*speeds[i]+sin(p.y*.071+float(i))*.34;
+          float s=sin(phase);
+          float crest=pow(.5+.5*s,3.2);
+          float sharp=pow(.5+.5*s,9.);
+          h+=(crest-.30)*a*2.;
+          drift+=dir*cos(phase)*a*min(.55,.12+k*.10);
+        }
+        return vec3(drift.x,h,drift.y);
       }
+      float oceanHeight(vec2 p){return oceanWave(p).y;}
       void main(){
         vec4 base=modelMatrix*vec4(position,1.);
         float depthFade=smoothstep(-.2,2.2,aBed);
-        float h=oceanWave(base.xz)*depthFade;
+        vec3 wave=oceanWave(base.xz);
+        float h=wave.y*depthFade;
         float e=.22;
-        float dx=oceanWave(base.xz+vec2(e,0.))-oceanWave(base.xz-vec2(e,0.));
-        float dz=oceanWave(base.xz+vec2(0.,e))-oceanWave(base.xz-vec2(0.,e));
-        vec3 p=position;p.y+=h;
+        float dx=oceanHeight(base.xz+vec2(e,0.))-oceanHeight(base.xz-vec2(e,0.));
+        float dz=oceanHeight(base.xz+vec2(0.,e))-oceanHeight(base.xz-vec2(0.,e));
+        vec3 p=position;
+        p.y+=h;
+        p.x+=wave.x*depthFade;
+        p.z+=wave.z*depthFade;
         vec4 world=modelMatrix*vec4(p,1.);
         vWorld=world.xyz;vBed=aBed;vCrest=h;
+        vSteep=clamp(length(vec2(dx,dz))/(2.*e)*depthFade,0.,1.);
         vNormalW=normalize(vec3(-dx/(2.*e)*depthFade,1.,-dz/(2.*e)*depthFade));
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
@@ -174,6 +202,7 @@ function makeOceanMaterial() {
       varying vec3 vWorld;
       varying vec3 vNormalW;
       varying float vCrest;
+      varying float vSteep;
       float shore(float z){return 63.+sin(z*.055)*2.4+sin(z*.17)*.55;}
       void main(){
         if(vBed<-.025)discard;
@@ -202,16 +231,18 @@ function makeOceanMaterial() {
 
         // Two shoreward wave fronts and a softer backwash, broken by turbulence.
         float d=vWorld.x-shore(vWorld.z);
+        // A train of shoaling breakers rolls shoreward, then a thin backwash.
         float phase=fract(t*.105+sin(vWorld.z*.037)*.09);
         float front=3.7-phase*5.4+sin(vWorld.z*.41+t*.3)*.35+sin(vWorld.z*1.17-t*.21)*.12;
-        float foamLine=exp(-pow((d-front)/(.13+turbulence*.17),2.));
+        float foamLine=exp(-pow((d-front)/(.18+turbulence*.2),2.));
         float patches=texture2D(uTurbulence,vec2(vWorld.z*.055,vWorld.x*.025+t*.004)).r;
-        foamLine*=smoothstep(.25,.72,patches);
+        foamLine*=smoothstep(.20,.70,patches)*smoothstep(.06,.28,vSteep)*1.4;
+        float second=exp(-pow((d-(front-3.1))/.30,2.))*.34*smoothstep(.10,.34,vSteep);
         float back=exp(-pow((d-(-1.1+phase*2.2))/.32,2.))*.32;
-        float lace=smoothstep(.36,.82,turbulence*.72+fine*.28);
+        float lace=smoothstep(.32,.78,turbulence*.72+fine*.28);
         float shallowFoam=(1.-smoothstep(.03,.42,depth))*.22;
-        float foam=clamp((foamLine+back)*lace+shallowFoam,0.,1.);
-        float whitecap=smoothstep(.19,.27,vCrest)*smoothstep(.68,.88,fine)*.22*smoothstep(1.2,3.,depth);
+        float foam=clamp((foamLine+second+back)*lace+shallowFoam,0.,1.);
+        float whitecap=smoothstep(.20,.40,vSteep)*smoothstep(.62,.86,fine)*.34*smoothstep(1.0,3.,depth);
         foam=clamp(foam+whitecap,0.,1.);
         water=mix(water,vec3(.94,.98,1.),foam*.88);
         float alpha=mix(.34,.91,smoothstep(.05,4.2,depth));
@@ -303,7 +334,7 @@ function makeWaveSpray(root: THREE.Group) {
       void main(){
         float life=fract(aSeed.x+uTime*aSeed.y);
         vec3 p=position;
-        p.x=shore(p.z)+3.7-life*5.4;
+        p.x=shore(p.z)+3.7-life*5.4+sin(p.z*.41+uTime*.3)*.35;
         p.y+=sin(life*3.14159)*(.12+aSeed.z*.025);
         p.z+=sin(aSeed.w+life*5.)*.16;
         vec4 mv=modelViewMatrix*vec4(p,1.);
@@ -501,7 +532,7 @@ export function buildBeach(ctx: Ctx): BeachController {
     const dz = -Math.cos(yaw) * 2.25;
     const px = x + dx, pz = z + dz;
     const py = beachHeight(px, pz);
-    if (pathHeight(px, pz) !== null || px > shoreX(pz) - 2 || pz < 47 || pz > 105 || py < WATER_LEVEL + 0.16) return false;
+    if (pathHeight(px, pz) !== null || px > shoreX(pz) - 2 || pz < 47 || pz > 105 || py < WATER_LEVEL + 0.075) return false;
     if (castles.some((castle) => Math.hypot(castle.root.position.x - px, castle.root.position.z - pz) < 2.4)) return false;
     if (castles.length >= 5) {
       const oldest = castles.shift()!;
