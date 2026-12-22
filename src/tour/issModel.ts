@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { canvasTexture } from "./lib";
+import { buildNasaISS } from "./issNasa";
 
 export interface BuiltISS {
   root: THREE.Group;
@@ -562,38 +563,27 @@ export function buildISSModel(detail: "high" | "mini" = "high"): BuiltISS {
     root.add(arm2);
   }
 
-  // Subtle external orbital docking marker lights (visible through telescope!)
-  let beaconSprite: THREE.Sprite | null = null;
-  if (detail === "high") {
-    const mkMarker = (color: number, size: number, x: number, y: number, z: number) => {
-      const sp = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: cachedDotTex!,
-          color,
-          transparent: true,
-          opacity: 0.9,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          fog: false,
-          toneMapped: false,
-        }),
-      );
-      sp.position.set(x, y, z);
-      sp.scale.set(size, size, 1);
-      root.add(sp);
-      return sp;
-    };
-    mkMarker(0xff3838, 0.24, -5.3, 0.16, 0); // Port truss tip red marker
-    mkMarker(0x38ff72, 0.24, 5.3, 0.16, 0);  // Starboard truss tip green marker
-    mkMarker(0x9ce2ff, 0.22, -0.86, -0.82, -0.4); // Cupola faint cabin glow
-    beaconSprite = mkMarker(0xffffff, 0.36, 0, 0.35, 1.5); // Forward Harmony docking strobe
-  }
+  // The real station does not have aircraft-style red/green navigation strobes.
+  const beaconSprite: THREE.Sprite | null = null;
+  const proceduralParts = [...root.children];
+  let requested = false;
+  const requestNasaModel = () => {
+    if (requested) return;
+    requested = true;
+    void buildNasaISS({ sunDir, earthDir, eclipseRef }).then((nasa) => {
+      if (!nasa) return;
+      for (const part of proceduralParts) part.visible = false;
+      solarWings.length = 0;
+      root.add(nasa);
+    });
+  };
 
   return {
     root,
     solarWings,
     beaconSprite,
     setSunAndEclipse(sunWorld, earthWorld, eclipse) {
+      if (root.visible) requestNasaModel();
       sunDir.copy(sunWorld).normalize();
       earthDir.copy(earthWorld).normalize();
       eclipseRef.value = eclipse;

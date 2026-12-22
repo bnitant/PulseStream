@@ -21,6 +21,7 @@ import type { Ctx } from "./context";
 import { curtains } from "./furniture";
 import { batchRigidPart } from './rigidBatch';
 import { box, cyl, group, planeMesh, rbox } from "./lib";
+import { CLUB_POOL } from "./poolLayout";
 
 type Axis = "x" | "z";
 type OpenKind = "door" | "window" | "arch";
@@ -221,11 +222,13 @@ export function addDoorLeaf(
   const panel = rbox(leaf, width - 0.015, height - 0.02, thick, g, width / 2, height / 2, 0, 0.012);
   panel.castShadow = !opt.glass;
   if (!opt.glass) {
-    // shallow routed panels for a joinery feel
+    // shallow routed panels for a joinery feel — rounded and nearly flush:
+    // the sharp-edged proud boxes caught a 1px highlight/shadow line along
+    // every panel border, which read as stray black lines across the door.
     for (const side of [-1, 1]) {
-      const zoff = side * (thick / 2 + 0.004);
-      box(leaf, width * 0.64, height * 0.34, 0.008, mat, width / 2, height * 0.63, zoff, { cast: false });
-      box(leaf, width * 0.64, height * 0.24, 0.008, mat, width / 2, height * 0.25, zoff, { cast: false });
+      const zoff = side * (thick / 2 + 0.0015);
+      rbox(leaf, width * 0.64, height * 0.34, 0.005, mat, width / 2, height * 0.63, zoff, 0.0024, { cast: false });
+      rbox(leaf, width * 0.64, height * 0.24, 0.005, mat, width / 2, height * 0.25, zoff, 0.0024, { cast: false });
     }
     if (opt.knob !== false) {
       for (const side of [-1, 1]) {
@@ -979,7 +982,15 @@ export function buildShell(ctx: Ctx) {
   /* ---------------- support surfaces ---------------- */
   const W = ctx.world;
   // outer ground surface (edges of the walkable site)
-  W.floor(-52, 52, -32, 66, 0, "outer");
+  // Outer ground, with the clubhouse pool basin cut out so the sunken
+  // floor and entry steps are the support there — one slab at y=0 would
+  // let walkers stroll across the water on an invisible plane.
+  const phx0 = CLUB_POOL.x0 - 0.4, phx1 = CLUB_POOL.x1 + 0.4;
+  const phz0 = CLUB_POOL.z0 - 0.4, phz1 = CLUB_POOL.z1 + 0.4;
+  W.floor(-52, phx0, -32, 66, 0, "outer");
+  W.floor(phx1, 52, -32, 66, 0, "outer");
+  W.floor(phx0, phx1, -32, phz0, 0, "outer");
+  W.floor(phx0, phx1, phz1, 66, 0, "outer");
   // ground-floor interior
   W.floor(x0, x1, z0, z1, GY, "ground");
   // first floor

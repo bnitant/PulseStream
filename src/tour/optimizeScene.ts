@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Ctx } from "./context";
 import { classifyCullZone } from "./occlusionCuller";
+import { floatGeometry } from "./safeGeometry";
 
 export function isDynamic(obj: THREE.Object3D): boolean {
   let cur: THREE.Object3D | null = obj;
@@ -36,6 +37,26 @@ export function isDynamic(obj: THREE.Object3D): boolean {
 export function optimizeStaticScene(ctx: Ctx) {
   ctx.root.updateMatrixWorld(true);
 
+  // Procedural builders often create identical materials independently. Share
+  // only unanimated, ordinary materials with exactly matching render state so
+  // they can enter the same lossless batch without a texture atlas.
+  const canonical = new Map<string, THREE.Material>();
+  const materialKeys = new WeakMap<THREE.Material, string>();
+  const ignored = new Set(["uuid", "id", "name", "version", "_listeners", "userData"]);
+  const materialKey = (material: THREE.Material) => {
+    const cached = materialKeys.get(material);
+    if (cached) return cached;
+    const fields = material as unknown as Record<string, unknown>;
+    const key = Object.keys(fields).sort().filter((name) => !ignored.has(name)).map((name) => {
+      const value = fields[name];
+      if (typeof value === "function") return "";
+      if ((value as THREE.Texture | null)?.isTexture) return `${name}:texture:${(value as THREE.Texture).uuid}`;
+      return `${name}:${JSON.stringify(value)}`;
+    }).join("|");
+    materialKeys.set(material, key);
+    return key;
+  };
+
   const buckets = new Map<
     string,
     {
@@ -58,6 +79,28 @@ export function optimizeStaticScene(ctx: Ctx) {
     if (!m.visible) return;
     if (isDynamic(m)) return;
     m.userData.staticBounds = true;
+
+    // Keep transparent/alpha-blended surfaces as authored objects. Combining
+    // distant curtains, glows, glass, spray or water changes transparent sort
+    // order and can produce screen-wide stippled black overlap artifacts.
+    if (
+      m.material.transparent ||
+      !m.material.depthWrite ||
+      m.material.opacity < 0.999 ||
+      (m.material as THREE.ShaderMaterial).isShaderMaterial ||
+      m.material.alphaTest > 0
+    ) return;
+
+    const ordinary = m.material;
+    if (ordinary.onBeforeCompile === THREE.Material.prototype.onBeforeCompile &&
+      Object.keys(ordinary.userData).length === 0 &&
+      !((ordinary as THREE.MeshStandardMaterial).emissive?.getHex()) &&
+      ["MeshStandardMaterial", "MeshLambertMaterial", "MeshBasicMaterial"].includes(ordinary.type)) {
+      const key = materialKey(ordinary);
+      const shared = canonical.get(key);
+      if (shared) m.material = shared;
+      else canonical.set(key, ordinary);
+    }
 
     const geo = m.geometry;
     if (!geo || !geo.attributes.position) return;
@@ -102,7 +145,7 @@ export function optimizeStaticScene(ctx: Ctx) {
     const toRemove: THREE.Mesh[] = [];
 
     for (const m of bucket.meshes) {
-      const clone = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const clone = floatGeometry(m.geometry);
       // Keep only standard compatible attributes so mergeGeometries never rejects a pair.
       const keep = new Set(["position", "normal", "uv", "color"]);
       for (const attrName of Object.keys(clone.attributes)) {

@@ -45,7 +45,7 @@ npx vercel --prod
 npm install
 npm run dev
 ```
-"# PulseStream" 
+"# PulseStream"
 
 ## Home hub and Vercel deployment
 
@@ -72,6 +72,6 @@ Import the `bnitant/PulseStream` repository in Vercel and use the Vite defaults 
 
 ### 3D house source and included features
 
-The house experience, plans, and tour engine are synchronized with `bnitant/3Dhouse` upstream commit `648d091` for the 3D tour engine (crystal beach/coastal environment, alpine forest, airplanes, waterfall and lighting/performance improvements, plus visibility and rendering updates). PulseStream’s own home screen and call experience remain its entry point; upstream standalone app navigation is intentionally not copied over. The app/entry point is intentionally kept as PulseStream’s so the house stays behind the third home-screen portal. House-only assets are under `src/assets`, core simulation modules are under `src/tour`, and UI components are under `src/house3d`. Third-party asset credits and licenses are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
+The house experience, plans, and tour engine are synchronized with `bnitant/real_3dhouse` upstream commit `a8a6b67` for the 3D tour engine (realistic water, enriched sky, flying birds and drifting clouds, crystal beach/coast, alpine forest, airplanes, waterfall, and lighting/performance improvements). PulseStream’s own home screen and call experience remain its entry point; upstream standalone app navigation is intentionally not copied over. The app/entry point is intentionally kept as PulseStream’s so the house stays behind the third home-screen portal. House-only assets are under `src/assets`, core simulation modules are under `src/tour`, and UI components are under `src/house3d`. Third-party asset credits and licenses are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
 
 The house bundles are lazy-loaded so the birthday home and call lobby do not download the 3D scene until the house is opened.

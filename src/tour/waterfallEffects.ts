@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
+import { isMainPass } from "./renderFlags";
 import { getRealismTextures } from "./realism";
 import waterFibres from '../assets/tex/falling-water.jpg';
 let fibres: THREE.Texture | undefined;
@@ -525,7 +526,7 @@ export function createReflectiveWaterfallPool(
   reflector.onBeforeRender = (renderer, scene, camera, geo, mat, group) => {
     const now = performance.now();
     const distance = camera.position.distanceTo(worldCenter);
-    if (!material.uniforms.uMirrorMix.value || renderer.getRenderTarget() || distance > 38 || now - lastReflection < 200) return;
+    if (!material.uniforms.uMirrorMix.value || !isMainPass(renderer) || distance > 38 || now - lastReflection < 200) return;
     lastReflection = now;
     baseRender.call(reflector, renderer, scene, camera, geo, mat, group);
   };

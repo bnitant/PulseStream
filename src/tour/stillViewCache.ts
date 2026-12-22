@@ -40,13 +40,13 @@ export class StillViewCache {
       vertexShader:
         "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `uniform sampler2D image,depthTex;varying vec2 vUv;
-        void main(){gl_FragColor=texture2D(image,vUv);gl_FragDepth=texture2D(depthTex,vUv).r;
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`,
+        // The cached render is already tone-mapped / output-encoded. Applying
+        // those chunks a second time darkens it and can create 1-pixel seams.
+        void main(){gl_FragColor=texture2D(image,vUv);gl_FragDepth=texture2D(depthTex,vUv).r;}`,
       depthTest: true,
       depthWrite: true,
       depthFunc: T.AlwaysDepth,
+      toneMapped: false,
     });
     this.screen.add(new T.Mesh(new T.PlaneGeometry(2, 2), mat));
   }

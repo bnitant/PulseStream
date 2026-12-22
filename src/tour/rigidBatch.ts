@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { floatGeometry } from "./safeGeometry";
 
 /** Merge in joint-local space, so a hinge, chain or seat still moves as one part. */
 export function batchRigidPart(part: T.Object3D) {
@@ -25,9 +26,7 @@ export function batchRigidPart(part: T.Object3D) {
   for (const [mat, list] of bins) {
     if (list.length < 2) continue;
     const geos = list.map((m) => {
-      const g = m.geometry.index
-        ? m.geometry.toNonIndexed()
-        : m.geometry.clone();
+      const g = floatGeometry(m.geometry);
       for (const k of Object.keys(g.attributes))
         if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
       g.applyMatrix4(xform.multiplyMatrices(inv, m.matrixWorld));

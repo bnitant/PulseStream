@@ -13,6 +13,9 @@ export interface SoundHooks {
   snow?(kind: "throw" | "hit" | "pack", volume: number): void;
   /** Soft granular packing and pattering when a visitor builds a sandcastle. */
   sandcastle?(): void;
+  waterSplash?(strength: number, pan?: number): void;
+  underwaterBubbles?(): void;
+  cliffWave?(strength: number, pan: number): void;
 }
 
 export interface Animated {

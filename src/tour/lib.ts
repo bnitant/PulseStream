@@ -66,17 +66,48 @@ function nocturnalBackdrop() {
         const broad = field(u * 8, v * 8 + 4.3);
         const wisps = broad * 0.51 + field(u * 32, v * 32) * 0.34 + field(u * 128, v * 128) * 0.15;
         const d = v - latitude + (broad - 0.5) * 0.055;
-        const band = Math.exp(-d * d / 0.0018) * (1 - 0.72 * Math.exp(-((d - 0.002) ** 2) / 0.000065));
-        const galactic = band * Math.max(0, wisps - 0.26) * 65;
+        // A whisper of a dark lane only: the old narrow notch (σ≈6px, −72%)
+        // printed as a thin black dashed curve across the whole sky dome.
+        const band = Math.exp(-d * d / 0.0018) * (1 - 0.18 * Math.exp(-((d - 0.002) ** 2) / 0.0012));
+        const wsm0 = Math.min(1, Math.max(0, (wisps - 0.22) / 0.58));
+        const galactic = band * (wsm0 * wsm0 * (3 - 2 * wsm0)) * 42;
         const ground = Math.min(1, Math.max(0, (0.63 - v) * 7));
-        const grain = seed() - 0.5;
-        pixels.data[i] = 4 + ground * (3 + 19 * horizon + galactic * 0.84) + grain;
-        pixels.data[i + 1] = 6 + ground * (5 + 22 * horizon + galactic * 0.88) + grain;
-        pixels.data[i + 2] = 11 + ground * (13 + 26 * horizon + galactic * 1.09) + grain;
+        const grain = (seed() - 0.5) * 0.35;
+        // Faint afterglow of sunset lingering on the horizon (u ~ 0.05 = WNW).
+        const dAz = Math.min(Math.abs(u - 0.05), 1 - Math.abs(u - 0.05));
+        const twilight = Math.exp(-(dAz * dAz) / 0.004) * Math.exp(-((v - 0.50) ** 2) / 0.0011) * ground;
+        pixels.data[i] = 4 + ground * (3 + 19 * horizon + galactic * 0.84) + grain + twilight * 30;
+        pixels.data[i + 1] = 6 + ground * (5 + 22 * horizon + galactic * 0.88) + grain + twilight * 13;
+        pixels.data[i + 2] = 11 + ground * (13 + 26 * horizon + galactic * 1.09) + grain + twilight * 5;
         pixels.data[i + 3] = 255;
       }
     }
     g.putImageData(pixels, 0, 0);
+    // Discrete stars over the galactic glow: a fine field, a few bright ones
+    // wearing delicate diffraction spikes. Densest toward the zenith.
+    const starRng = makeRng(909);
+    for (let i = 0; i < 1150; i++) {
+      const x = starRng() * w;
+      const y = h * 0.5 * Math.pow(starRng(), 1.35);
+      const bright = starRng();
+      const r = bright > 0.985 ? 2.1 : bright > 0.8 ? 1.4 : 1.0;
+      const warm = starRng() > 0.82;
+      g.fillStyle = warm ? `rgba(255,232,200,${0.35 + starRng() * 0.6})` : `rgba(225,238,255,${0.3 + starRng() * 0.65})`;
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.fill();
+      if (bright > 0.985) {
+        const len = 6 + starRng() * 7;
+        g.strokeStyle = "rgba(220,235,255,0.4)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(x - len, y);
+        g.lineTo(x + len, y);
+        g.moveTo(x, y - len);
+        g.lineTo(x, y + len);
+        g.stroke();
+      }
+    }
   }, [1, 1]);
 }
 
@@ -532,8 +563,8 @@ export const textures = {
       1024,
       (ctx, w, h) => {
         const stops: Record<string, [number, string][]> = {
-          day: [[0, "#174f9e"], [0.18, "#2f74c4"], [0.34, "#6da9dc"], [0.455, "#bcdcf2"], [0.495, "#e8f3f7"], [0.515, "#aeb69b"], [0.65, "#68755d"], [1, "#394234"]],
-          afternoon: [[0, "#41699d"], [0.2, "#7fa3c4"], [0.36, "#c8b9a5"], [0.465, "#f2c38d"], [0.5, "#ffc98a"], [0.522, "#b98a67"], [0.63, "#6f675a"], [1, "#33382e"]],
+          day: [[0, "#154a9c"], [0.14, "#2b6fc0"], [0.30, "#5f9fd8"], [0.42, "#a8d0ef"], [0.485, "#e6f2f7"], [0.515, "#aeb69b"], [0.65, "#68755d"], [1, "#394234"]],
+          afternoon: [[0, "#3b5f9e"], [0.15, "#6f97bd"], [0.27, "#b3a3b4"], [0.365, "#e2a08e"], [0.445, "#f7ad7d"], [0.495, "#ffc98a"], [0.522, "#c98a63"], [0.63, "#6f675a"], [1, "#33382e"]],
         };
         const g = ctx.createLinearGradient(0, 0, 0, h);
         for (const [o, c] of stops[mode]) g.addColorStop(o, c);
@@ -553,9 +584,24 @@ export const textures = {
           ctx.bezierCurveTo(x - len * 0.2, y - 18 + rnd() * 36, x + len * 0.25, y + 18 - rnd() * 36, x + len / 2, y);
           ctx.stroke();
         }
+        // Broad wispy cirrus banks high up: wide, soft, barely-there sheets.
+        for (let i = 0; i < 10; i++) {
+          const x = rnd() * w;
+          const y = h * (0.08 + rnd() * 0.22);
+          const rx = 260 + rnd() * 420;
+          const ry = rx * (0.05 + rnd() * 0.045);
+          const warm = mode === "day" ? "255,255,255" : "255,232,200";
+          const bg = ctx.createRadialGradient(x, y, 2, x, y, rx);
+          bg.addColorStop(0, `rgba(${warm},${0.05 + rnd() * 0.05})`);
+          bg.addColorStop(1, `rgba(${warm},0)`);
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+          ctx.fill();
+        }
         // Cumulus: shaded undersides first, then bright clustered tops.
         const shadowCol = mode === "day" ? "117,140,170" : "150,105,90";
-        for (let cluster = 0; cluster < 46; cluster++) {
+        for (let cluster = 0; cluster < 58; cluster++) {
           const cx = rnd() * w;
           const cy = h * (0.08 + rnd() * 0.27);
           const puffs = 8 + Math.floor(rnd() * 8);
@@ -611,6 +657,27 @@ export const textures = {
             ctx.fill();
           }
           ctx.restore();
+          if (mode === "afternoon") {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            // Rose belt hugging the horizon around the sun's azimuth.
+            const belt = ctx.createRadialGradient(sunX, sunY + halo * 0.3, 8, sunX, sunY + halo * 0.3, halo * 1.7);
+            belt.addColorStop(0, "rgba(255,146,120,0.13)");
+            belt.addColorStop(0.55, "rgba(247,120,110,0.055)");
+            belt.addColorStop(1, "rgba(247,120,110,0)");
+            ctx.fillStyle = belt;
+            ctx.fillRect(sunX - halo * 1.7, sunY + halo * 0.3 - halo * 1.7, halo * 3.4, halo * 3.4);
+            // Sun pillar: a soft vertical shaft of light through the disc.
+            ctx.translate(sunX, sunY);
+            ctx.scale(0.16, 1);
+            const pillar = ctx.createRadialGradient(0, 0, 4, 0, 0, halo * 0.95);
+            pillar.addColorStop(0, "rgba(255,214,150,0.15)");
+            pillar.addColorStop(0.5, "rgba(255,190,130,0.06)");
+            pillar.addColorStop(1, "rgba(255,190,130,0)");
+            ctx.fillStyle = pillar;
+            ctx.fillRect(-halo, -halo * 0.95, halo * 2, halo * 1.9);
+            ctx.restore();
+          }
           for (const [radius, alpha] of [[halo, 0.72], [halo * 0.52, 0.34], [halo * 0.24, 0.5]] as [number, number][]) {
             const hg = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, radius);
             hg.addColorStop(0, `rgba(${haloCol},${alpha})`);
@@ -709,9 +776,11 @@ export function createMaterials() {
     stoneDark: std({ map: realTex.concreteFloor([4, 4]), color: 0x8f887d, roughness: 0.92, roughnessMap: realTex.concreteFloorRoughness([4, 4]), normalMap: realTex.concreteFloorNormal([4, 4]), normalScale: new THREE.Vector2(0.72, 0.72) }),
     granite: std({ map: realTex.granite([2, 2]), color: 0xdfe3e6, roughness: 0.34, normalMap: realTex.graniteNormal([2, 2]), normalScale: new THREE.Vector2(0.35, 0.35), envMapIntensity: 0.75 }),
     roofTiles: std({ map: realTex.roofTiles([3, 4]), color: 0xf0e4d4, roughness: 0.82, normalMap: realTex.roofTilesNormal([3, 4]), normalScale: new THREE.Vector2(0.9, 0.9) }),
-    trim: std({ color: 0x3a332c, roughness: 0.6 }),
-    charcoal: std({ color: 0x22211f, roughness: 0.8 }),
-    black: std({ color: 0x0f0f10, roughness: 0.5 }),
+    // Warm bronze-brown rather than near-black: this material frames every
+    // window/door in the house, and pitch black read as drawn-on outlines.
+    trim: std({ color: 0x5a4c3e, roughness: 0.6 }),
+    charcoal: std({ color: 0x35312c, roughness: 0.8 }),
+    black: std({ color: 0x211f1d, roughness: 0.5 }),
     walnut: std({ map: realTex.woodWalnut(), roughness: 0.56 }),
     walnutDark: std({ map: realTex.woodWalnutDark(), color: 0xf0e8df, roughness: 0.54 }),
     teak: std({ map: realTex.woodTeak(), roughness: 0.6 }),

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
+import { isMainPass } from "./renderFlags";
 import type { Ctx } from "./context";
 import { F1, F2, GY, LOUNGE, hx, hz, sx, sz } from "./core";
 import { poissonDisk2D, seededRandom, turbulenceField } from "./pilotMath";
@@ -73,23 +74,20 @@ export function getRealismTextures(): SharedTextures {
     "realism-splat-mask",
   );
 
-  const edgeAO = buildDataTex(
-    64,
-    (u, v) => {
-      const edge = Math.min(u, 1 - u, v, 1 - v);
-      const ao = 0.74 + 0.26 * THREE.MathUtils.smoothstep(edge, 0.01, 0.16);
-      return [ao, ao, ao, 1];
-    },
-    "realism-edge-ao",
-  );
+  // Deliberately neutral (flat white). The previous version darkened every
+  // UV-island border, which printed a black outline along every box face and
+  // a repeating dark grid on walls whose UVs are metre-scaled (every 2.4 m
+  // tile edge). Kept as a texture so existing material slots stay harmless,
+  // but it now multiplies diffuse by exactly 1 everywhere.
+  const edgeAO = buildDataTex(64, () => [1, 1, 1, 1], "realism-edge-ao-neutral");
 
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d")!;
   const grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
-  grad.addColorStop(0, "rgba(0,0,0,0.62)");
-  grad.addColorStop(0.45, "rgba(0,0,0,0.32)");
-  grad.addColorStop(0.78, "rgba(0,0,0,0.10)");
+  grad.addColorStop(0, "rgba(0,0,0,0.42)");
+  grad.addColorStop(0.45, "rgba(0,0,0,0.20)");
+  grad.addColorStop(0.78, "rgba(0,0,0,0.05)");
   grad.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
@@ -123,10 +121,10 @@ export function applyEdgeWear(
   const tex = getRealismTextures();
   const wearCol = new THREE.Color(opts.wearColor ?? 0xb8966e);
   const strength = opts.strength ?? 0.55;
-  if (!material.aoMap) {
-    material.aoMap = tex.edgeAO;
-    material.aoMapIntensity = opts.aoIntensity ?? 0.3;
-  }
+  // No aoMap here: sampling an edge-darkening map per UV island outlined
+  // every face of every box in furniture/walls with a black line. Genuine
+  // contact occlusion is provided by the soft floor decals and shadow maps.
+  void opts.aoIntensity;
   if (!material.bumpMap && !material.normalMap) {
     material.bumpMap = tex.turbulence;
     material.bumpScale = 0.008;
@@ -155,12 +153,13 @@ export function applyEdgeWear(
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        vec2 rUv = fract(vRealUv);
-        float rEdge = min(min(rUv.x, 1.0 - rUv.x), min(rUv.y, 1.0 - rUv.y));
-        float rEdgeMask = 1.0 - smoothstep(0.015, 0.095, rEdge);
-        float rTurb = texture2D(uWearNoise, vRealUv * 2.4).b;
-        float rWear = rEdgeMask * smoothstep(0.32, 0.74, rTurb) * uWearStrength * uRealFx;
-        diffuseColor.rgb = mix(diffuseColor.rgb, uWearColor, rWear * 0.55);`,
+        vec2 rUv = vRealUv;
+        float rTurb = texture2D(uWearNoise, rUv * 2.4).b;
+        // Noise-only patina: the old UV-edge mask drew a dark rectangle on
+        // every face (fract(uv) == 0 at each island border). Wear now comes
+        // from the turbulence field alone, at low contrast.
+        float rWear = smoothstep(0.38, 0.82, rTurb) * uWearStrength * uRealFx;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uWearColor, rWear * 0.28);`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
@@ -335,8 +334,13 @@ export function createFlowWaterMaterial(opts: {
         float turb = mix(n0, n1, blend);
 
         vec2 rippleUv = uv + flow * 1.4;
-        float waveA = sin((rippleUv.x * 18.0 + rippleUv.y * 14.0) + turb * 7.5 - t * 1.9) * 0.5 + 0.5;
-        float waveB = sin((rippleUv.x * -13.0 + rippleUv.y * 21.0) + turb * 6.0 + t * 1.5) * 0.5 + 0.5;
+        // Clamp to [0,1]: on some GPUs sin() of large arguments overshoots
+        // [-1,1] by an epsilon, and pow(negative, 3.2) is undefined (NaN) —
+        // which printed as scattered pure-black single-pixel dots over every
+        // flow-water surface (pool, pond, basin). The clamp makes the pow
+        // base provably non-negative on every driver.
+        float waveA = clamp(sin((rippleUv.x * 18.0 + rippleUv.y * 14.0) + turb * 7.5 - t * 1.9) * 0.5 + 0.5, 0.0, 1.0);
+        float waveB = clamp(sin((rippleUv.x * -13.0 + rippleUv.y * 21.0) + turb * 6.0 + t * 1.5) * 0.5 + 0.5, 0.0, 1.0);
         float caustic = pow(waveA * waveB, 3.2) * 0.42 * uRealFx;
 
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
@@ -351,11 +355,155 @@ export function createFlowWaterMaterial(opts: {
         #include <colorspace_fragment>
       }
     `,
+    transparent: opts.circularFade === true || (opts.opacity ?? 0.86) < 0.999,
+    depthWrite: opts.circularFade !== true && (opts.opacity ?? 0.86) >= 0.999,
+    side: THREE.DoubleSide,
+  });
+  mat.name = "flow-map-water";
+  flowWaterMaterials.push(mat);
+  return mat;
+}
+
+/**
+ * Fresh "clean water" material for the house pool, garden pond basin and
+ * terrace reflecting pool: crystal-clear tinted water with gentle analytic
+ * ripples, a soft sky sheen at grazing angles and a whisper of moving
+ * sparkle. Deliberately texture-free (pure world-space sine ripples), so
+ * there are no texel speckles, no mipmap artifacts and no pow() NaN risk —
+ * every pow() base is clamped non-negative. Replaces the older flow-map
+ * water on the house waters: drained and refilled clean.
+ */
+export function createCleanWaterMaterial(opts: {
+  deep?: number;
+  shallow?: number;
+  speed?: number;
+  scale?: number;
+  opacity?: number;
+  circularFade?: boolean;
+  /** Optional downstream flow: world-space direction the surface pattern travels. */
+  flowDir?: [number, number];
+  flowSpeed?: number;
+  uvEdgeFade?: boolean;
+} = {}) {
+  // Directional wave spectrum for the normal field: 18 travelling waves at
+  // golden-angle headings with amplitudes falling as f^-1.25 — the rich,
+  // non-repeating interference of real water, not a sine lattice.
+  const waveTerms: string[] = [];
+  for (let i = 0; i < 18; i++) {
+    const ang = i * 2.399963 + 0.7;
+    const dx = Math.cos(ang).toFixed(4);
+    const dz = Math.sin(ang).toFixed(4);
+    const freq = 0.7 * Math.pow(1.27, i);
+    const gradAmp = 0.42 * Math.pow(freq, -0.25);
+    const spd = 0.85 + 0.11 * ((i * 7) % 9);
+    waveTerms.push(
+      `grad += vec2(${dx}, ${dz}) * ${gradAmp.toFixed(4)} * cos(dot(vec2(${dx}, ${dz}), sp) * ${freq.toFixed(3)} - t * ${spd.toFixed(2)});`,
+    );
+  }
+  const waveGLSL = waveTerms.join("\n        ");
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: globalTime,
+      uRealFx: globalFxAmount,
+      uDeep: { value: new THREE.Color(opts.deep ?? 0x0a5b75) },
+      uShallow: { value: new THREE.Color(opts.shallow ?? 0x6fc9d8) },
+      uSky: { value: new THREE.Color(0xcfe6f5) },
+      uSpeed: { value: opts.speed ?? 0.7 },
+      uScale: { value: opts.scale ?? 1.6 },
+      uOpacity: { value: opts.opacity ?? 0.85 },
+      uCircular: { value: opts.circularFade ? 1.0 : 0.0 },
+      uFlowDir: { value: new THREE.Vector2(opts.flowDir?.[0] ?? 0, opts.flowDir?.[1] ?? 0) },
+      uFlowSpeed: { value: opts.flowSpeed ?? 0.6 },
+      uFlowAmt: { value: opts.flowDir ? 1.0 : 0.0 },
+      uUvEdge: { value: opts.uvEdgeFade ? 1.0 : 0.0 },
+      uSunDir: { value: new THREE.Vector3(0.35, 0.5, 0.3).normalize() },
+      uSunCol: { value: new THREE.Color(0xfff2d8) },
+      uNightAmt: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uRealFx;
+      uniform vec3 uDeep;
+      uniform vec3 uShallow;
+      uniform vec3 uSky;
+      uniform float uSpeed;
+      uniform float uScale;
+      uniform float uOpacity;
+      uniform float uCircular;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      uniform vec2 uFlowDir;
+      uniform float uFlowSpeed;
+      uniform float uFlowAmt;
+      uniform float uUvEdge;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunCol;
+      uniform float uNightAmt;
+
+      void main() {
+        vec2 p = vWorldPos.xz * uScale;
+        float t = uTime * uSpeed;
+        // Optional downstream flow (streams): rotate into the flow frame and
+        // scroll along it, squeezing across-axis so sparkle streaks stretch
+        // along the current like real running water.
+        vec2 sp = p;
+        if (uFlowAmt > 0.001) {
+          vec2 fd = uFlowDir / max(length(uFlowDir), 0.001);
+          float alongF = dot(p, fd) - t * uFlowSpeed * 9.0;
+          float acrossF = dot(p, vec2(-fd.y, fd.x));
+          sp = mix(p, vec2(acrossF * 0.5, alongF), uFlowAmt);
+        }
+        // Directional wave spectrum driving the normal (see waveGLSL above).
+        vec2 grad = vec2(0.0);
+        ${waveGLSL}
+        vec3 nrm = normalize(vec3(-grad.x * 0.34 * uRealFx, 1.0, -grad.y * 0.34 * uRealFx));
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float ndv = clamp(dot(viewDir, nrm), 0.0, 1.0);
+        float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+        // Body colour: deep in the middle, lightening toward the soft edges
+        // (the shallows), with only the faintest broad variation.
+        float rim = 0.0;
+        if (uCircular > 0.5) rim = length(vUv - 0.5) * 2.0;
+        float shallowAmt = smoothstep(0.45, 1.0, rim);
+        if (uUvEdge > 0.5) {
+          float ex = min(vUv.x, 1.0 - vUv.x);
+          shallowAmt = max(shallowAmt, 1.0 - smoothstep(0.0, 0.30, ex));
+        }
+        float broadVar = 0.5 + 0.5 * sin(sp.x * 0.31 + sin(sp.y * 0.23) * 1.7);
+        vec3 body = mix(uDeep, uShallow, clamp(shallowAmt * 0.85 + (broadVar - 0.5) * 0.14, 0.0, 1.0));
+        vec3 col = mix(body, uSky, clamp(fres * 1.25, 0.0, 0.92));
+        col *= mix(1.0, 0.20, uNightAmt);
+        if (!gl_FrontFacing) col = mix(col, uShallow * 1.2 * mix(1.0, 0.25, uNightAmt), 0.30);
+        // Sun / moon glints riding the micro-normal field.
+        vec3 sunDir = normalize(uSunDir);
+        vec3 hv = normalize(sunDir + viewDir);
+        float ndh = clamp(dot(nrm, hv), 0.0, 1.0);
+        float glint = pow(ndh, 260.0) * 2.6 + pow(ndh, 36.0) * 0.14;
+        col += uSunCol * glint * mix(1.0, 0.45, uNightAmt) * uRealFx;
+        float edge = 1.0;
+        if (uCircular > 0.5) edge *= 1.0 - smoothstep(0.44, 0.5, length(vUv - 0.5));
+        if (uUvEdge > 0.5) edge *= smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+        float alphaV = uOpacity * mix(0.74, 1.0, fres) * edge;
+        gl_FragColor = vec4(max(col, vec3(0.0)), alphaV);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  mat.name = "flow-map-water";
+  mat.name = "clean-water";
   flowWaterMaterials.push(mat);
   return mat;
 }
@@ -417,7 +565,7 @@ export function addPlanarMirror(
   const baseRender = reflector.onBeforeRender;
   let lastAt = -10000;
   reflector.onBeforeRender = (renderer, scene, camera, geo, mat, grp) => {
-    if(renderer.getRenderTarget())return;
+    if (!isMainPass(renderer)) return;
     const now = performance.now();
     if (now - lastAt < 95) return;
     lastAt = now;
@@ -514,11 +662,12 @@ export function buildRealismEverywhere(ctx: Ctx): RealismController {
   const aoMat = new THREE.MeshBasicMaterial({
     map: tex.contactAO,
     transparent: true,
-    opacity: 0.72,
+    // Soft grounding only — at 0.72 these read as dark slabs/lines on the floor.
+    opacity: 0.4,
     depthWrite: false,
     polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     toneMapped: false,
   });
   const aoMesh = new THREE.InstancedMesh(aoGeo, aoMat, patches.length);
@@ -733,6 +882,7 @@ export function buildRealismEverywhere(ctx: Ctx): RealismController {
   const nightSky = new THREE.Color(0x283a5c);
   const curSky = goldSky.clone();
   let nightBlend = 0;
+  let sunLightCache: THREE.DirectionalLight | null = null;
   let mirrorClock = 1;
   let lastBedShadow = -10;
   const eye = new THREE.Vector3();
@@ -763,7 +913,26 @@ export function buildRealismEverywhere(ctx: Ctx): RealismController {
       nightBlend += ((isNight ? 1 : 0) - nightBlend) * Math.min(1, dt * 2.5);
       pMat.uniforms.uNight.value = nightBlend;
       curSky.copy(daySky).lerp(nightSky, nightBlend);
-      for (const wm of flowWaterMaterials) wm.uniforms.uSky.value.copy(curSky);
+      if (!sunLightCache) {
+        const scn = ctx.root.parent;
+        if (scn) scn.traverse((o) => {
+          const dl = o as THREE.DirectionalLight;
+          if (!sunLightCache && dl.isDirectionalLight && dl.castShadow) sunLightCache = dl;
+        });
+      }
+      for (const wm of flowWaterMaterials) {
+        wm.uniforms.uSky.value.copy(curSky);
+        const un = wm.uniforms.uNightAmt;
+        if (un) un.value = nightBlend;
+        const usd = wm.uniforms.uSunDir;
+        if (usd && sunLightCache) {
+          usd.value.copy(sunLightCache.position);
+          if (sunLightCache.target) usd.value.sub(sunLightCache.target.position);
+          usd.value.normalize();
+        }
+        const usc = wm.uniforms.uSunCol;
+        if (usc && sunLightCache) usc.value.copy(sunLightCache.color).multiplyScalar(Math.min(1.1, sunLightCache.intensity * 0.42));
+      }
 
       mirrorClock += dt;
       if (mirrorClock > 0.2) {

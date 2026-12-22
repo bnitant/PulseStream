@@ -125,25 +125,50 @@ function discStampTex() {
   return tex;
 }
 
-/** Visible shaded boot impression laid over settled snow as a soft decal. */
+/**
+ * Visible boot impression laid over settled snow as a decal: a shadowed cavity
+ * with a soft raised rim of displaced powder, a crisp edge and tread lugs, so a
+ * trail of prints reads as real depth from any direction. Toe points +x.
+ */
 function bootDecalTex() {
-  const tex = canvasTexture(128, 64, (g, w, h) => {
+  const tex = canvasTexture(192, 96, (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    g.filter = "blur(2.2px)";
-    g.fillStyle = "rgba(54,76,112,0.55)";
-    g.beginPath(); g.ellipse(78, 32, 38, 20, 0, 0, TAU); g.fill();
-    g.beginPath(); g.ellipse(31, 32, 22, 17, 0, 0, TAU); g.fill();
-    g.filter = "blur(1px)";
-    g.fillStyle = "rgba(26,44,76,0.55)";
-    g.beginPath(); g.ellipse(78, 32, 31, 14, 0, 0, TAU); g.fill();
-    g.beginPath(); g.ellipse(31, 32, 16, 12, 0, 0, TAU); g.fill();
+    const sole = (grow: number) => {
+      g.beginPath();
+      g.ellipse(122, 48, 50 + grow, 27 + grow, 0, 0, TAU);        // forefoot
+      g.ellipse(46, 48, 27 + grow, 21 + grow, 0, 0, TAU);         // heel
+      g.rect(46, 48 - 15 - grow, 76, 30 + grow * 2);              // instep
+    };
+    // Raised rim of pushed-out powder: a soft bright halo around the print.
+    g.filter = "blur(5px)";
+    g.fillStyle = "rgba(255,255,255,0.55)";
+    sole(9); g.fill();
+    // Shadowed cavity.
+    g.filter = "blur(1.2px)";
+    g.fillStyle = "rgba(52,74,112,0.86)";
+    sole(0); g.fill();
+    // Light reaching the floor of the print (lighter centre, dark walls).
+    g.filter = "blur(4px)";
+    g.fillStyle = "rgba(150,176,214,0.55)";
+    sole(-9); g.fill();
     g.filter = "none";
-    g.strokeStyle = "rgba(235,244,255,0.32)";
-    g.lineWidth = 1.6;
-    for (let x = 54; x < 108; x += 8) { g.beginPath(); g.moveTo(x, 17); g.lineTo(x + 3, 32); g.lineTo(x, 47); g.stroke(); }
-    for (let x = 18; x < 44; x += 8) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x, 44); g.stroke(); }
+    // Crisp compressed edge.
+    g.strokeStyle = "rgba(28,44,76,0.72)";
+    g.lineWidth = 2.2;
+    sole(0); g.stroke();
+    // Tread lugs: darker blocks with a bright upper edge.
+    const lug = (x: number, y: number, lw: number, lh: number) => {
+      g.fillStyle = "rgba(24,38,66,0.62)";
+      g.fillRect(x, y, lw, lh);
+      g.fillStyle = "rgba(190,210,240,0.32)";
+      g.fillRect(x, y, lw, 1.5);
+    };
+    for (let x = 84; x < 164; x += 13) { lug(x, 28, 7, 15); lug(x + 4, 53, 7, 15); }
+    for (let x = 28; x < 62; x += 11) { lug(x, 34, 6, 28); }
+    lug(146, 40, 5, 16);
   });
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -603,7 +628,7 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
   };
 
   // Persistent, individually readable boot prints on top of the snow sheet.
-  const BOOT_MAX = 128;
+  const BOOT_MAX = 256;
   const bootGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const bootMat = new THREE.MeshBasicMaterial({
     map: bootDecalTex(), transparent: true, depthWrite: false,
@@ -630,11 +655,19 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
     bootPrints.instanceMatrix.needsUpdate = true;
   };
   clearBootPrints();
+  // Prints must sit on the lifted snow sheet, not on the ground underneath it.
+  const snowSurfaceY = (field: SnowField | null, y: number) => {
+    if (field === terraceField) return F2 + 0.05 + accumulation * 0.03;
+    if (field === groundField) return 0.06 + accumulation * 0.016;
+    return y;
+  };
   const addBootPrint = (x: number, y: number, z: number, ang: number, side: number) => {
     const i = bootCursor++ % BOOT_MAX;
-    bootDummy.position.set(x, y + 0.022, z);
+    bootDummy.position.set(x, y + 0.012, z);
     bootDummy.rotation.set(0, -ang, 0);
-    bootDummy.scale.set(0.36, 1, 0.155 * (side >= 0 ? 1 : -1));
+    // Mirrored instance transforms invert winding; keep both soles positive.
+    bootDummy.scale.set(0.37, 1, 0.16);
+    void side;
     bootDummy.updateMatrix();
     bootPrints.setMatrixAt(i, bootDummy.matrix);
     bootLife[i] = 1;
@@ -988,7 +1021,7 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
             const fz = pz + ux * 0.105 * footSide;
             const bootAng = Math.atan2(uz, ux) + footSide * 0.07;
             stamp(f, { foot: true, x: fx, z: fz, len: 0.35, wid: 0.15 * footSide, ang: bootAng, strength: 0.94 });
-            addBootPrint(fx, py, fz, bootAng, footSide);
+            addBootPrint(fx, snowSurfaceY(f, py), fz, bootAng, footSide);
             puff(fx + ux * 0.12, py + 0.08, fz + uz * 0.12, speed > 5.5 ? 8 : 4, 0.6 + speed * 0.09, ux * 0.45, 0.45, uz * 0.45, 0.035);
           }
         }

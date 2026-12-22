@@ -879,7 +879,7 @@ export function buildAirplanes(ctx: Ctx): AirplanesController {
         const active = cyclePos < fl.activeFrac;
         fl.active = active;
         fl.plane.root.visible = active;
-        for (const c of fl.contrails) c.mesh.visible = active;
+        for (const c of fl.contrails) c.mesh.visible = active && !isNight;
         if (!active) {
           fl.wasActive = false;
           fl.vel.set(0, 0, 0);
@@ -953,7 +953,7 @@ export function buildAirplanes(ctx: Ctx): AirplanesController {
           if (!fl.wasActive) ribbon.reset(worldAnchor);
           ribbon.push(worldAnchor, t);
           ribbon.mat.uniforms.uColor.value.lerp(targetContrailCol, Math.min(1, dt * 2.0));
-          ribbon.mat.uniforms.uOpacity.value = fl.contrailOpacity * (isNight ? 0.42 : 1.0) * edgeFade;
+          ribbon.mat.uniforms.uOpacity.value = fl.contrailOpacity * edgeFade;
         }
 
         fl.wasActive = true;
