@@ -1,4 +1,5 @@
 import type { DayMode } from "./world";
+import rainRecordingUrl from "../assets/rain-ambience.mp3";
 import type { DoorSfxKind } from "./context";
 
 /**
@@ -21,6 +22,8 @@ export class Ambience {
   private crickets: GainNode | null = null;
   private fireBus: GainNode | null = null;
   private rainBus: GainNode | null = null;
+  private rainSource: AudioBufferSourceNode | null = null;
+  private rainLoadStarted = false;
   private waterfallBus: GainNode | null = null;
   private shoreBus: GainNode | null = null;
   private shoreFilter: BiquadFilterNode | null = null;
@@ -118,13 +121,11 @@ export class Ambience {
       this.crickets.connect(this.master);
       this.loopNoise(ac, this.crickets, 4600, 22, 0.45);
 
-      // Rain: layered broadband hiss plus a low wash, faded by the weather toggle.
+      // Recorded natural rainfall is faded in/out with the real weather toggle.
       this.rainBus = ac.createGain();
       this.rainBus.gain.value = 0;
       this.rainBus.connect(this.master);
-      this.loopNoise(ac, this.rainBus, 1800, 0.45, 0.5);
-      this.loopNoise(ac, this.rainBus, 5200, 0.7, 0.16);
-      this.loopNoise(ac, this.rainBus, 620, 0.6, 0.22);
+      this.loadRainRecording(ac);
 
       // Terrace fire bowl warm low rumble bus (gain updated by proximity)
       this.fireBus = ac.createGain();
@@ -261,34 +262,42 @@ export class Ambience {
 
   private applyRainGain() {
     if (!this.ac || !this.rainBus) return;
-    const target = this.raining && !this.muted ? 0.24 * this.outdoorFactor * (this.mode === "night" ? 0.85 : 1) : 0;
-    this.rainBus.gain.setTargetAtTime(target, this.ac.currentTime, 0.35);
+    // Recorded field ambience, looped under the exact same weather state as the rain FX.
+    const target = this.raining && !this.muted ? 0.52 * this.outdoorFactor * (this.mode === "night" ? 0.9 : 1) : 0;
+    this.rainBus.gain.setTargetAtTime(target, this.ac.currentTime, this.raining ? 1.8 : 0.9);
+  }
+
+  private loadRainRecording(ac: AudioContext) {
+    if (this.rainLoadStarted) return;
+    this.rainLoadStarted = true;
+    fetch(rainRecordingUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Rain recording fetch failed: ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((bytes) => ac.decodeAudioData(bytes))
+      .then((buffer) => {
+        if (this.ac !== ac || ac.state === "closed") return;
+        const source = ac.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        // Skip a tiny amount of edge silence while retaining the natural field recording.
+        source.loopStart = 0.12;
+        source.loopEnd = Math.max(0.2, buffer.duration - 0.12);
+        source.connect(this.rainBus!);
+        source.start();
+        this.rainSource = source;
+        this.applyRainGain();
+      })
+      .catch((error) => {
+        console.warn("Could not load the recorded rain ambience", error);
+        this.rainLoadStarted = false;
+      });
   }
 
   setRain(on: boolean) {
     this.raining = on;
     this.applyRainGain();
-  }
-
-  private rainDrop() {
-    const ac = this.ac;
-    if (!ac || !this.rainBus || !this.noise || !this.raining || this.muted) return;
-    const t = ac.currentTime + Math.random() * 0.08;
-    const src = ac.createBufferSource();
-    src.buffer = this.noise;
-    src.playbackRate.value = 1.7 + Math.random() * 1.2;
-    const f = ac.createBiquadFilter();
-    f.type = "bandpass";
-    f.frequency.value = 2800 + Math.random() * 2200;
-    f.Q.value = 1.2;
-    const g = ac.createGain();
-    const dur = 0.025 + Math.random() * 0.03;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.015 + Math.random() * 0.025, t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.rainBus);
-    src.start(t, Math.random());
-    src.stop(t + dur + 0.02);
   }
 
   /** Update spatial fireplace loudness & intermittent wood ember crackles. */
@@ -814,7 +823,6 @@ export class Ambience {
       this.playShoreWave();
       this.nextShoreWaveAt = now + 5200 + Math.random() * 5200;
     }
-    if (this.raining) for (let i = 0; i < 6; i++) this.rainDrop();
   }
 
   /**

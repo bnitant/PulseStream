@@ -77,3 +77,11 @@ Furniture arrangements and model scales were checked against:
 Those pages were used for reference only. No GLB/FBX/OBJ meshes from either site
 are redistributed in this repository; the Poly Haven props listed above are the only
 external 3D models used in the house.
+
+## Recorded rain ambience
+
+- Sound: “Rain_01.wav” by Q.K., accessed as the high-quality MP3 preview
+  `src/assets/rain-ambience.mp3`.
+- Source: <https://freesound.org/people/Q.K./sounds/56306/>
+- License: CC0 1.0 (as identified on the Freesound sound page). The original
+  field recording is looped and faded with the in-scene rain control.

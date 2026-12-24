@@ -1130,9 +1130,10 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
   }
   root.add(aurora);
 
-  const dot = radialTex(64, [[0, "white"], [0.3, "rgba(230,240,255,0.6)"], [1, "rgba(230,240,255,0)"]]);
+  // Crisp, sparse naked-eye star field: fewer points avoid the dense pixel-noise look.
+  const dot = radialTex(128, [[0, "white"], [0.22, "rgba(230,240,255,0.72)"], [0.58, "rgba(230,240,255,0.2)"], [1, "rgba(230,240,255,0)"]]);
   const field = makeRng(288);
-  for (const [count, size] of [[4600, 1.05], [950, 1.65], [170, 2.5], [28, 3.6]]) {
+  for (const [count, size] of [[1250, 1.05], [260, 1.55], [48, 2.25], [9, 3.2]]) {
     const xyz = new Float32Array(count * 3), rgb = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const az = field() * TAU, altitude = 0.035 + 0.965 * field();
