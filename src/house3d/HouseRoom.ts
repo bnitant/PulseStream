@@ -58,7 +58,7 @@ export function useHouseRoom(role: HouseRole | null) {
         setActiveAction(null);
       } else if (packet.kind === "emote" && packet.action !== "hold-hands" && packet.action !== "hug" && packet.action !== "sit-sofa" && packet.action !== "sit-jhula") {
         setActiveAction(packet.action);
-        window.setTimeout(() => setActiveAction(null), 1800);
+        window.setTimeout(() => setActiveAction(null), packet.action === "love-you" ? 3600 : 1800);
       }
     });
     room.onPeerJoin((peerId) => {
@@ -119,7 +119,7 @@ export function useHouseRoom(role: HouseRole | null) {
   const emote = useCallback((action: "hi" | "bye" | "love-you") => {
     setActiveAction(action);
     if (sendRef.current && peerRef.current) void sendRef.current({ kind: "emote", action }, peerRef.current);
-    window.setTimeout(() => setActiveAction(null), 1800);
+    window.setTimeout(() => setActiveAction(null), action === "love-you" ? 3600 : 1800);
   }, []);
   const toggleMic = useCallback(async () => {
     if (micRef.current) {

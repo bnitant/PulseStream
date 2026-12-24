@@ -162,6 +162,7 @@ export class TourEngine {
   private localHands: THREE.Group | null = null;
   private localRole: "N" | "R" | null = null;
   private socialAction: string | null = null;
+  private socialActionStartedAt = 0;
   private cb: EngineCallbacks;
   private mode: Mode = "attract";
   private raf = 0;
@@ -229,7 +230,8 @@ export class TourEngine {
     const baseRatio = this.highQuality
       ? Math.min(1.25, Math.max(1, devicePixelRatio || 1))
       : Math.min(1, Math.max(1, devicePixelRatio || 1));
-    const ratio = Math.max(0.38, baseRatio * this.adaptiveResolutionScale);
+    // Never let adaptive rendering fall into a visibly soft sub-native image.
+    const ratio = Math.max(0.82, baseRatio * this.adaptiveResolutionScale);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -520,21 +522,43 @@ export class TourEngine {
     const hair = new THREE.MeshStandardMaterial({ color: 0x211915, roughness: 0.95 });
     const shoe = new THREE.MeshStandardMaterial({ color: 0x252326, roughness: 0.9 });
     const sphere = new THREE.SphereGeometry(0.2, 16, 12);
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.57, 5, 10), shirt);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.57, 7, 14), shirt);
     torso.position.y = 1.08; root.add(torso);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.2, 12), skin); neck.position.y = 1.43; root.add(neck);
+    const collar = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.025, 3, 8), new THREE.MeshStandardMaterial({ color: role === "N" ? 0xe6e0d2 : 0xd9c9d0, roughness: 0.85 }));
+    collar.position.set(0, 1.43, -0.19); collar.rotation.x = Math.PI / 2; root.add(collar);
     const head = new THREE.Group(); head.position.y = 1.63; root.add(head);
     const face = new THREE.Mesh(sphere, skin); face.scale.set(0.86, 1, 0.82); head.add(face);
     const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
     hairCap.position.y = 0.075; head.add(hairCap);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x191515 });
-    for (const x of [-0.072, 0.072]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), eyeMat); eye.position.set(x, 0.012, 0.166); head.add(eye); }
+    const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xf1e9dd, roughness: 0.45 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x33251d, roughness: 0.4 });
+    const browMat = new THREE.MeshStandardMaterial({ color: 0x34251e, roughness: 0.92 });
+    for (const x of [-0.072, 0.072]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 8), eyeWhite); eye.position.set(x, 0.018, -0.157); head.add(eye);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), eyeMat); iris.position.set(x, 0.016, -0.179); head.add(iris);
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.055, 3, 6), browMat); brow.position.set(x, 0.067, -0.157); brow.rotation.z = x < 0 ? 0.15 : -0.15; head.add(brow);
+    }
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), skin); nose.scale.set(0.62, 0.82, 0.72); nose.position.set(0, -0.025, -0.191); head.add(nose);
+    const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.055, 3, 8), new THREE.MeshStandardMaterial({ color: 0x8d5149, roughness: 0.65 }));
+    mouth.position.set(0, -0.092, -0.161); mouth.rotation.z = Math.PI / 2; head.add(mouth);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), skin); ear.position.set(side * 0.174, -0.005, 0); head.add(ear);
+    }
     const limb = (mat: THREE.Material, radius: number, length: number) => new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 8), mat);
     const arms: THREE.Group[] = [], legs: THREE.Group[] = [];
     for (const side of [-1, 1]) {
       const arm = new THREE.Group(); arm.position.set(side * 0.35, 1.32, 0); root.add(arm);
       const upper = limb(shirt, 0.105, 0.26); upper.position.y = -0.19; arm.add(upper);
       const lower = limb(skin, 0.075, 0.2); lower.position.y = -0.49; arm.add(lower);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), skin); hand.position.set(0, -0.66, 0.02); arm.add(hand);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), skin); hand.scale.set(0.9, 0.65, 0.42); hand.position.set(0, -0.66, -0.015); arm.add(hand);
+      for (let finger = 0; finger < 4; finger++) {
+        const fx = (finger - 1.5) * 0.034;
+        const digit = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.095, 4, 7), skin);
+        digit.position.set(fx, -0.77, -0.025); digit.rotation.x = -0.18; arm.add(digit);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), skin); tip.position.set(fx, -0.835, -0.035); arm.add(tip);
+      }
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.023, 0.09, 4, 8), skin); thumb.position.set(side * -0.105, -0.68, -0.005); thumb.rotation.z = side * 0.72; arm.add(thumb);
       arms.push(arm);
       const leg = new THREE.Group(); leg.position.set(side * 0.14, 0.61, 0); root.add(leg);
       const thigh = limb(pants, 0.125, 0.32); thigh.position.y = -0.19; leg.add(thigh);
@@ -553,7 +577,13 @@ export class TourEngine {
       const arm = new THREE.Group(); arm.position.set(side * 0.38, -0.34, -0.63); arm.rotation.z = side * -0.28; hands.add(arm);
       const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.33, 4, 8), sleeve); forearm.rotation.x = -0.42; arm.add(forearm);
       const palm = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), skin); palm.position.set(0, 0.12, -0.08); arm.add(palm);
-      for (let i = 0; i < 4; i++) { const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.065, 3, 6), skin); finger.position.set((i - 1.5) * 0.035, 0.17, -0.095); finger.rotation.x = -0.35; arm.add(finger); }
+      for (let i = 0; i < 4; i++) {
+        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.064, 4, 7), skin);
+        finger.position.set((i - 1.5) * 0.035, 0.18, -0.105); finger.rotation.x = -0.32; arm.add(finger);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), skin); tip.position.set((i - 1.5) * 0.035, 0.225, -0.115); arm.add(tip);
+      }
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.023, 0.095, 4, 8), skin);
+      thumb.position.set(side * -0.09, 0.115, -0.08); thumb.rotation.z = side * 0.7; thumb.rotation.x = -0.3; arm.add(thumb);
     }
     hands.visible = this.mode === "fpv";
     this.camera.add(hands); this.localHands = hands;
@@ -590,11 +620,65 @@ export class TourEngine {
   }
 
   setSocialAction(action: string | null) {
+    if (action !== this.socialAction) this.socialActionStartedAt = this.clock;
     this.socialAction = action;
-    if (this.localHands) {
-      this.localHands.rotation.z = action === "hi" || action === "bye" ? 0.12 : action === "hold-hands" ? 0.05 : 0;
-      this.localHands.rotation.x = action === "hug" ? -0.08 : 0;
+  }
+
+  private updateLocalHandGesture() {
+    if (!this.localHands) return;
+    const left = this.localHands.children[0] as THREE.Group | undefined;
+    const right = this.localHands.children[1] as THREE.Group | undefined;
+    if (!left || !right) return;
+    left.position.set(-0.38, -0.34, -0.63);
+    right.position.set(0.38, -0.34, -0.63);
+    left.rotation.set(0, 0, 0.28);
+    right.rotation.set(0, 0, -0.28);
+    const action = this.socialAction;
+    const wave = Math.sin(this.clock * 12) * 0.28;
+    if (action === "hi") {
+      right.position.y = -0.16; right.rotation.z = -0.72; right.rotation.x = wave;
+    } else if (action === "bye") {
+      left.position.y = -0.16; left.rotation.z = 0.72; left.rotation.x = -wave;
+    } else if (action === "hold-hands") {
+      left.position.set(-0.12, -0.28, -0.84); right.position.set(0.12, -0.28, -0.84);
+      left.rotation.z = 0.48; right.rotation.z = -0.48; left.rotation.x = 0.65; right.rotation.x = 0.65;
+    } else if (action === "hug") {
+      left.position.set(-0.2, -0.35, -0.58); right.position.set(0.2, -0.35, -0.58);
+      left.rotation.z = 1.05; right.rotation.z = -1.05; left.rotation.x = 0.72; right.rotation.x = 0.72;
+    } else if (action === "love-you") {
+      const phase = (this.clock - this.socialActionStartedAt) % 3.3;
+      if (phase < 0.8) {
+        left.position.set(-0.17, -0.14, -0.48); right.position.set(0.17, -0.14, -0.48);
+        left.rotation.z = 0.45; right.rotation.z = -0.45;
+      } else if (phase < 1.65) {
+        left.position.set(-0.26, -0.07, -0.9); right.position.set(0.26, -0.07, -0.9);
+        left.rotation.z = 0.18; right.rotation.z = -0.18;
+      } else {
+        left.position.set(-0.12, -0.2, -0.52); right.position.set(0.12, -0.2, -0.52);
+        left.rotation.z = 0.8; right.rotation.z = -0.8;
+      }
+      left.rotation.x = -0.28; right.rotation.x = -0.28;
     }
+  }
+
+  private alignForSocialAction(dt: number) {
+    const action = this.socialAction;
+    const peer = this.remoteAvatarState;
+    if (this.mode !== "fpv" || !peer || (action !== "hug" && action !== "hold-hands") || this.swingRide) return;
+    const p = this.player;
+    const dx = p.x - peer.x, dz = p.z - peer.z;
+    const distance = Math.max(0.001, Math.hypot(dx, dz));
+    const wantedGap = action === "hug" ? 0.62 : 0.88;
+    const targetX = peer.x + (dx / distance) * wantedGap;
+    const targetZ = peer.z + (dz / distance) * wantedGap;
+    const blend = Math.min(1, dt * 2.8);
+    p.x += (targetX - p.x) * blend;
+    p.z += (targetZ - p.z) * blend;
+    const yaw = Math.atan2(-(peer.x - p.x), -(peer.z - p.z));
+    p.targetYaw = yaw;
+    p.yaw = THREE.MathUtils.damp(p.yaw, yaw, 8, dt);
+    if (!this.seated && !this.beachSeated) this.camera.position.set(p.x, p.visualY + EYE, p.z);
+    this.camera.rotation.set(p.pitch, p.yaw, 0);
   }
 
   private updateRemoteAvatar(dt: number) {
@@ -611,10 +695,11 @@ export class TourEngine {
     const sitting = s.pose === "sofa" || s.pose === "jhula" || action === "sit-sofa" || action === "sit-jhula";
     arms.leftLeg.rotation.x = sitting ? 1.05 : moving ? Math.sin(phase) * 0.35 : 0;
     arms.rightLeg.rotation.x = sitting ? 1.05 : moving ? -Math.sin(phase) * 0.35 : 0;
-    arms.leftArm.rotation.x = action === "hug" ? -0.8 : action === "hold-hands" ? -0.35 : moving ? -Math.sin(phase) * 0.18 : 0;
-    arms.rightArm.rotation.x = action === "hug" ? -0.8 : action === "hold-hands" ? -0.35 : moving ? Math.sin(phase) * 0.18 : 0;
-    arms.leftArm.rotation.z = action === "hug" ? 0.95 : action === "hold-hands" ? 0.75 : 0;
-    arms.rightArm.rotation.z = action === "hug" ? -0.95 : action === "hold-hands" ? -0.75 : action === "hi" || action === "bye" ? -1.15 + Math.sin(phase * 2) * 0.18 : 0;
+    const lovePhase = (this.clock - this.socialActionStartedAt) % 3.3;
+    arms.leftArm.rotation.x = action === "hug" ? 1.12 : action === "hold-hands" ? 0.92 : action === "love-you" ? (lovePhase < 0.8 ? -0.35 : 1.05) : moving ? -Math.sin(phase) * 0.18 : 0;
+    arms.rightArm.rotation.x = action === "hug" ? 1.12 : action === "hold-hands" ? 0.92 : action === "love-you" ? (lovePhase < 0.8 ? -0.35 : 1.05) : moving ? Math.sin(phase) * 0.18 : 0;
+    arms.leftArm.rotation.z = action === "hug" ? 1.05 : action === "hold-hands" ? 0.38 : action === "love-you" ? 0.78 : action === "bye" ? 1.1 + Math.sin(phase * 2) * 0.16 : 0;
+    arms.rightArm.rotation.z = action === "hug" ? -1.05 : action === "hold-hands" ? -0.38 : action === "love-you" ? -0.78 : action === "hi" ? -1.1 + Math.sin(phase * 2) * 0.16 : 0;
     if (s.pose === "sofa" || s.pose === "jhula") root.position.y = THREE.MathUtils.damp(root.position.y, s.y - 0.52, 7, dt);
     else root.position.y = THREE.MathUtils.damp(root.position.y, s.y, 7, dt);
   }
@@ -635,8 +720,9 @@ export class TourEngine {
       this.player.vz = 0;
     }
     const pitch = clamp(stop.pitch ?? 0, -0.5, 0.5);
-    this.player.yaw = stop.yaw;
-    this.player.targetYaw = stop.yaw;
+    const initialYaw = stop.id === "arrival" && this.localRole ? (this.localRole === "N" ? -Math.PI / 2 : Math.PI / 2) : stop.yaw;
+    this.player.yaw = initialYaw;
+    this.player.targetYaw = initialYaw;
     this.player.pitch = pitch;
     this.player.targetPitch = pitch;
   }
@@ -700,8 +786,9 @@ export class TourEngine {
     this.player.vx = 0;
     this.player.vz = 0;
     const pitch = clamp(stop.pitch ?? 0, -0.5, 0.5);
-    this.player.yaw = stop.yaw;
-    this.player.targetYaw = stop.yaw;
+    const initialYaw = stop.id === "arrival" && this.localRole ? (this.localRole === "N" ? -Math.PI / 2 : Math.PI / 2) : stop.yaw;
+    this.player.yaw = initialYaw;
+    this.player.targetYaw = initialYaw;
     this.player.pitch = pitch;
     this.player.targetPitch = pitch;
     this.player.bob = 0;
@@ -1259,6 +1346,7 @@ export class TourEngine {
 
     if (this.mode === "fpv") {
       this.updateWalker(dt);
+      this.alignForSocialAction(dt);
       this.built.snow.setOnFoot(!this.seated && !this.beachSeated && !this.swingRide && !this.telescopeOpen);
       this.built.sky.setTelescopeView(this.telescopeOpen ? TELESCOPE_TARGETS[this.telescopeIndex].object : null, this.camera.fov);
       this.built.update(t, dt, this.player.x, this.player.feetY, this.player.z);
@@ -1299,6 +1387,7 @@ export class TourEngine {
     }
 
     this.updateRemoteAvatar(dt);
+    this.updateLocalHandGesture();
     // Portal/room occlusion culling: hide occluded interior detail for exterior views.
     this.built.setOcclusionView(this.camera);
 
@@ -1354,8 +1443,8 @@ export class TourEngine {
       // disables weather or scene features: it only adjusts raster resolution
       // to recover frame time, then slowly restores detail when the GPU has headroom.
       if (this.scaleCooldown > 0) this.scaleCooldown--;
-      else if (this.drawFps < 36 && this.adaptiveResolutionScale > 0.38) {
-        this.adaptiveResolutionScale = Math.max(0.38, this.adaptiveResolutionScale - (this.drawFps < 16 ? 0.18 : 0.12));
+      else if (this.drawFps < 26 && this.adaptiveResolutionScale > 0.82) {
+        this.adaptiveResolutionScale = Math.max(0.82, this.adaptiveResolutionScale - (this.drawFps < 14 ? 0.08 : 0.045));
         this.handleResize();
         this.scaleCooldown = 1;
       } else if (this.drawFps > 48 && this.adaptiveResolutionScale < 1) {
