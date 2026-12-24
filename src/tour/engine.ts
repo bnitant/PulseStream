@@ -142,8 +142,9 @@ export class TourEngine {
   private softwareGL = false;
   private stillView: StillViewCache | null = null;
   private volumetric: VolumetricPipeline | null = null;
-  /** Internal render scale (dynamic resolution); the composite always fills the canvas. */
+  /** Internal HDR scale and device-pixel multiplier for adaptive frame-time control. */
   private renderScale = 1;
+  private adaptiveResolutionScale = 1;
   private scaleCooldown = 0;
   private bufferW = 1;
   private bufferH = 1;
@@ -219,9 +220,10 @@ export class TourEngine {
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     // Fill-rate dominates on high-DPI screens; keep the default render buffer
     // bounded at 1.25× for High and 1× for Adaptive rather than overdraw pixels.
-    const ratio = this.highQuality
+    const baseRatio = this.highQuality
       ? Math.min(1.25, Math.max(1, devicePixelRatio || 1))
       : Math.min(1, Math.max(1, devicePixelRatio || 1));
+    const ratio = Math.max(0.55, baseRatio * this.adaptiveResolutionScale);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -1228,17 +1230,18 @@ export class TourEngine {
     this.samples++;
     if (sampledNow-this.sampleAt>1400) {
       this.drawFps = Math.round(this.samples*1000/(sampledNow-this.sampleAt));
-      // Quality NEVER changes on its own. The old loop silently stepped
-      // High fidelity down to Adaptive (and later to low-power shading)
-      // whenever the frame rate dipped; the user now keeps exactly the
-      // tier they chose. The only automatic adjustment left is inside
-      // Adaptive itself — stepping its internal resolution up/down is
-      // literally what that tier means — and even that never touches
-      // High fidelity.
-      if (!this.highQuality && this.volumetric?.active && this.mode === "fpv") {
-        if (this.scaleCooldown > 0) this.scaleCooldown--;
-        else if (this.drawFps < 34) { this.setRenderScale(this.renderScale - (this.drawFps < 22 ? 0.15 : 0.1)); this.scaleCooldown = 1; }
-        else if (this.drawFps > 56 && this.renderScale < 1) { this.setRenderScale(this.renderScale + 0.05); this.scaleCooldown = 2; }
+      // Dynamic resolution works in every quality tier and scene mode. It never
+      // disables weather or scene features: it only adjusts raster resolution
+      // to recover frame time, then slowly restores detail when the GPU has headroom.
+      if (this.scaleCooldown > 0) this.scaleCooldown--;
+      else if (this.drawFps < 28 && this.adaptiveResolutionScale > 0.55) {
+        this.adaptiveResolutionScale = Math.max(0.55, this.adaptiveResolutionScale - (this.drawFps < 14 ? 0.14 : 0.09));
+        this.handleResize();
+        this.scaleCooldown = 1;
+      } else if (this.drawFps > 48 && this.adaptiveResolutionScale < 1) {
+        this.adaptiveResolutionScale = Math.min(1, this.adaptiveResolutionScale + 0.04);
+        this.handleResize();
+        this.scaleCooldown = 2;
       }
       this.samples=0;this.sampleAt=sampledNow;
     }
