@@ -217,12 +217,11 @@ export class TourEngine {
   private handleResize = () => {
     const w = Math.max(1, this.container.clientWidth || window.innerWidth);
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
-    // Fill-rate is the main cost on dense displays: cap the drawing buffer at
-    // 1.5× (high) / 1.25× (adaptive) device pixels. The HDR scene pass may run
-    // at a further reduced scale under load while the composite stays native.
+    // Fill-rate dominates on high-DPI screens; keep the default render buffer
+    // bounded at 1.25× for High and 1× for Adaptive rather than overdraw pixels.
     const ratio = this.highQuality
-      ? Math.min(1.5, Math.max(1, devicePixelRatio || 1))
-      : Math.min(1.25, Math.max(1, devicePixelRatio || 1));
+      ? Math.min(1.25, Math.max(1, devicePixelRatio || 1))
+      : Math.min(1, Math.max(1, devicePixelRatio || 1));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -237,7 +236,9 @@ export class TourEngine {
   private renderView() {
     this.renderer.info.reset();
     const vol = this.volumetric;
-    if (vol && vol.active && !this.telescopeOpen) {
+    // The rain already supplies depth, haze and motion; bypass the extra HDR
+    // volumetric pass while it is active to protect frame time on weaker GPUs.
+    if (vol && vol.active && !this.telescopeOpen && !this.built.getRain()) {
       const sun = this.built.getSunState();
       const rain = this.built.getRain();
       const density = 0.012 * clamp(sun.haze, 0.35, 2.4) * (rain ? 1.45 : 1);

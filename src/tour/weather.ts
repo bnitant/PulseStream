@@ -292,8 +292,8 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
   }
   ctx.root.add(clouds);
 
-  // Rain: 1,100 wind-slanted instanced drops in a volume that follows the visitor.
-  const count = 1100;
+  // Lightweight wind-slanted rain volume; keep instance uploads small for mobile GPUs.
+  const count = 380;
   const dropGeo = new THREE.CylinderGeometry(0.006, 0.006, 1, 5, 1, true);
   const dropMat = new THREE.MeshBasicMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.34, depthWrite: false });
   const rain = new THREE.InstancedMesh(dropGeo, dropMat, count);
@@ -304,7 +304,7 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
   ctx.root.add(rain);
   const dropSeeds = Array.from({ length: count }, () => [rnd(), rnd(), rnd(), rnd()]);
 
-  const splashCount = 90;
+  const splashCount = 32;
   const splashGeo = new THREE.RingGeometry(0.72, 1, 20);
   const splashMat = new THREE.MeshBasicMaterial({ color: 0xbfe0ef, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
   const splashes = new THREE.InstancedMesh(splashGeo, splashMat, splashCount);
@@ -316,7 +316,7 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
   const splashSeeds = Array.from({ length: splashCount }, () => [rnd(), rnd(), rnd(), rnd()]);
 
   // Low drifting mist puffs that soften the street and garden in wet weather.
-  const mistCount = 220;
+  const mistCount = 64;
   const mistPos = new Float32Array(mistCount * 3);
   const mistSeeds = Array.from({ length: mistCount }, () => [rnd(), rnd(), rnd(), rnd()]);
   const mistGeo = new THREE.BufferGeometry();
