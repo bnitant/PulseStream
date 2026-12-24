@@ -156,6 +156,12 @@ export class TourEngine {
   private drawFps = 0;
   private built: BuiltWorld;
   private camera: THREE.PerspectiveCamera;
+  private remoteAvatar: THREE.Group | null = null;
+  private remoteAvatarState: { role: "N" | "R"; x: number; y: number; z: number; yaw: number; pose: string; action: string | null } | null = null;
+  private remoteAvatarParts: { leftArm: THREE.Group; rightArm: THREE.Group; leftLeg: THREE.Group; rightLeg: THREE.Group } | null = null;
+  private localHands: THREE.Group | null = null;
+  private localRole: "N" | "R" | null = null;
+  private socialAction: string | null = null;
   private cb: EngineCallbacks;
   private mode: Mode = "attract";
   private raf = 0;
@@ -481,6 +487,7 @@ export class TourEngine {
     }
 
     this.built = buildWorld(this.renderer,this.softwareGL);
+    this.built.scene.add(this.camera);
     if(this.softwareGL)this.stillView=new StillViewCache(this.built.scene);
     this.built.setQuality(true);
     this.handleResize();
@@ -505,17 +512,128 @@ export class TourEngine {
     this.raf = requestAnimationFrame(this.frame);
   }
 
+  private makeAvatar(role: "N" | "R") {
+    const root = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: 0xc8926e, roughness: 0.84 });
+    const shirt = new THREE.MeshStandardMaterial({ color: role === "N" ? 0x4b7891 : 0x87627f, roughness: 0.8 });
+    const pants = new THREE.MeshStandardMaterial({ color: 0x303746, roughness: 0.92 });
+    const hair = new THREE.MeshStandardMaterial({ color: 0x211915, roughness: 0.95 });
+    const shoe = new THREE.MeshStandardMaterial({ color: 0x252326, roughness: 0.9 });
+    const sphere = new THREE.SphereGeometry(0.2, 16, 12);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.57, 5, 10), shirt);
+    torso.position.y = 1.08; root.add(torso);
+    const head = new THREE.Group(); head.position.y = 1.63; root.add(head);
+    const face = new THREE.Mesh(sphere, skin); face.scale.set(0.86, 1, 0.82); head.add(face);
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
+    hairCap.position.y = 0.075; head.add(hairCap);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x191515 });
+    for (const x of [-0.072, 0.072]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), eyeMat); eye.position.set(x, 0.012, 0.166); head.add(eye); }
+    const limb = (mat: THREE.Material, radius: number, length: number) => new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 8), mat);
+    const arms: THREE.Group[] = [], legs: THREE.Group[] = [];
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Group(); arm.position.set(side * 0.35, 1.32, 0); root.add(arm);
+      const upper = limb(shirt, 0.105, 0.26); upper.position.y = -0.19; arm.add(upper);
+      const lower = limb(skin, 0.075, 0.2); lower.position.y = -0.49; arm.add(lower);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), skin); hand.position.set(0, -0.66, 0.02); arm.add(hand);
+      arms.push(arm);
+      const leg = new THREE.Group(); leg.position.set(side * 0.14, 0.61, 0); root.add(leg);
+      const thigh = limb(pants, 0.125, 0.32); thigh.position.y = -0.19; leg.add(thigh);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.27), shoe); foot.position.set(0, -0.55, 0.06); leg.add(foot);
+      legs.push(leg);
+    }
+    return { root, leftArm: arms[0], rightArm: arms[1], leftLeg: legs[0], rightLeg: legs[1] };
+  }
+
+  private installLocalHands() {
+    if (this.localHands) return;
+    const hands = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: 0xc8926e, roughness: 0.84 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: this.localRole === "N" ? 0x4b7891 : 0x87627f, roughness: 0.85 });
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Group(); arm.position.set(side * 0.38, -0.34, -0.63); arm.rotation.z = side * -0.28; hands.add(arm);
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.33, 4, 8), sleeve); forearm.rotation.x = -0.42; arm.add(forearm);
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), skin); palm.position.set(0, 0.12, -0.08); arm.add(palm);
+      for (let i = 0; i < 4; i++) { const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.065, 3, 6), skin); finger.position.set((i - 1.5) * 0.035, 0.17, -0.095); finger.rotation.x = -0.35; arm.add(finger); }
+    }
+    hands.visible = this.mode === "fpv";
+    this.camera.add(hands); this.localHands = hands;
+  }
+
   /* ------------------------------ public API ------------------------------ */
+
+  setLocalRole(role: "N" | "R") {
+    if (this.localRole === role) return;
+    this.localRole = role;
+    this.installLocalHands();
+  }
+
+  getPresence(role: "N" | "R", action: string | null = null) {
+    const pose = this.seated || this.beachSeated ? "sofa" : this.swingRide ? "jhula" : "walk";
+    return { role, x: this.player.x, y: this.player.feetY, z: this.player.z, yaw: this.player.yaw, pose, action };
+  }
+
+  setRemotePresence(state: { role: "N" | "R"; x: number; y: number; z: number; yaw: number; pose: string; action: string | null } | null) {
+    const roleChanged = !!state && this.remoteAvatarState?.role !== state.role;
+    this.remoteAvatarState = state;
+    if (!state) {
+      if (this.remoteAvatar) this.remoteAvatar.visible = false;
+      return;
+    }
+    if (!this.remoteAvatar || roleChanged) {
+      if (this.remoteAvatar) this.built.scene.remove(this.remoteAvatar);
+      const avatar = this.makeAvatar(state.role);
+      this.remoteAvatar = avatar.root;
+      this.remoteAvatarParts = { leftArm: avatar.leftArm, rightArm: avatar.rightArm, leftLeg: avatar.leftLeg, rightLeg: avatar.rightLeg };
+      this.built.scene.add(avatar.root);
+    }
+    this.remoteAvatar!.visible = true;
+  }
+
+  setSocialAction(action: string | null) {
+    this.socialAction = action;
+    if (this.localHands) {
+      this.localHands.rotation.z = action === "hi" || action === "bye" ? 0.12 : action === "hold-hands" ? 0.05 : 0;
+      this.localHands.rotation.x = action === "hug" ? -0.08 : 0;
+    }
+  }
+
+  private updateRemoteAvatar(dt: number) {
+    if (!this.remoteAvatar || !this.remoteAvatarState || !this.remoteAvatarParts) return;
+    const s = this.remoteAvatarState, root = this.remoteAvatar;
+    const positionAlpha = Math.min(1, dt * 11);
+    root.position.x += (s.x - root.position.x) * positionAlpha;
+    root.position.z += (s.z - root.position.z) * positionAlpha;
+    root.rotation.y = THREE.MathUtils.damp(root.rotation.y, s.yaw, 11, dt);
+    const phase = this.clock * 7;
+    const moving = s.pose === "walk";
+    const action = this.socialAction ?? s.action;
+    const arms = this.remoteAvatarParts;
+    const sitting = s.pose === "sofa" || s.pose === "jhula" || action === "sit-sofa" || action === "sit-jhula";
+    arms.leftLeg.rotation.x = sitting ? 1.05 : moving ? Math.sin(phase) * 0.35 : 0;
+    arms.rightLeg.rotation.x = sitting ? 1.05 : moving ? -Math.sin(phase) * 0.35 : 0;
+    arms.leftArm.rotation.x = action === "hug" ? -0.8 : action === "hold-hands" ? -0.35 : moving ? -Math.sin(phase) * 0.18 : 0;
+    arms.rightArm.rotation.x = action === "hug" ? -0.8 : action === "hold-hands" ? -0.35 : moving ? Math.sin(phase) * 0.18 : 0;
+    arms.leftArm.rotation.z = action === "hug" ? 0.95 : action === "hold-hands" ? 0.75 : 0;
+    arms.rightArm.rotation.z = action === "hug" ? -0.95 : action === "hold-hands" ? -0.75 : action === "hi" || action === "bye" ? -1.15 + Math.sin(phase * 2) * 0.18 : 0;
+    if (s.pose === "sofa" || s.pose === "jhula") root.position.y = THREE.MathUtils.damp(root.position.y, s.y - 0.52, 7, dt);
+    else root.position.y = THREE.MathUtils.damp(root.position.y, s.y, 7, dt);
+  }
 
   startWalkthrough(stop: TeleportStop = STOPS[0]) {
     this.closeTelescope();
     if (this.seated || this.beachSeated || this.swingRide) this.standUp();
     this.mode = "fpv";
+    if (this.localHands) this.localHands.visible = true;
     this.camera.fov = this.feel.fov;
     this.camera.near = 0.065;
     this.camera.updateProjectionMatrix();
     this.keys.clear();
     this.teleport(stop, true);
+    if (stop.id === "arrival" && this.localRole) {
+      this.player.x += this.localRole === "N" ? -0.58 : 0.58;
+      this.player.vx = 0;
+      this.player.vz = 0;
+    }
     const pitch = clamp(stop.pitch ?? 0, -0.5, 0.5);
     this.player.yaw = stop.yaw;
     this.player.targetYaw = stop.yaw;
@@ -530,6 +648,7 @@ export class TourEngine {
     this.swimSubmersion = 0;
     if (this.seated || this.beachSeated || this.swingRide) this.standUp();
     this.mode = "attract";
+    if (this.localHands) this.localHands.visible = false;
     this.keys.clear();
     this.touchMove.x = 0;
     this.touchMove.y = 0;
@@ -1179,6 +1298,7 @@ export class TourEngine {
       this.cb.onBeachAudio?.(0);
     }
 
+    this.updateRemoteAvatar(dt);
     // Portal/room occlusion culling: hide occluded interior detail for exterior views.
     this.built.setOcclusionView(this.camera);
 

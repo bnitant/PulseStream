@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Compass, Menu, Music, RotateCcw, Ruler, Volume2, VolumeX } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Compass, Heart, Hand, Menu, Mic, MicOff, Music, RotateCcw, Ruler, Users, Volume2, VolumeX } from "lucide-react";
 import TabletPlayer from "./TabletPlayer";
 import arrivalImage from "../assets/residence-arrival.jpg";
 import { STOPS } from "../tour/core";
@@ -8,6 +8,7 @@ import { DEFAULT_ADJUST, type Adjust, type DayMode } from "../tour/world";
 import { Ambience } from "../tour/audio";
 import SceneDock, { type DockState } from "./SceneDock";
 import FpsCounter from "./FpsCounter";
+import { useHouseRoom, type HousePresence, type HouseRole, type SocialAction } from "./HouseRoom";
 
 interface ExperienceProps {
   onOpenPlans: () => void;
@@ -105,6 +106,11 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
   const stopRefs = useRef(new Map<string, HTMLButtonElement>());
   const audioRef = useRef<Ambience | null>(null);
   const [muted, setMuted] = useState(false);
+  const [houseRole, setHouseRole] = useState<HouseRole | null>(null);
+  const houseRoleRef = useRef<HouseRole | null>(null);
+  const [myPresence, setMyPresence] = useState<HousePresence | null>(null);
+  const autoSitActionRef = useRef<string | null>(null);
+  const houseRoom = useHouseRoom(houseRole);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const [dock, setDock] = useState<DockState>({
@@ -141,6 +147,31 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
   const [tabletUsed, setTabletUsed] = useState(false);
   const [songIndex, setSongIndex] = useState(0);
   const [pose, setPose] = useState<LoungePose>({ nearSeat: false, nearTablet: false, seated: false, nearSwing: null, riding: null, nearTelescope: false, telescopeOpen: false, telescopeIndex: 0, telescopeName: "Moon", telescopeZoom: 1, snowPlay: false, nearBeach: false, nearSand: false, nearBeachSeat: false, beachSeated: false, wading: false, swimming: false, swimBody: null });
+  useEffect(() => {
+    const engine = engineRef.current;
+    engine?.setRemotePresence(houseRoom.remote);
+    engine?.setSocialAction(houseRoom.activeAction);
+    const sitAction = houseRoom.activeAction === "sit-sofa" ? "sit-sofa" : houseRoom.activeAction === "sit-jhula" ? "sit-jhula" : null;
+    if (!sitAction) autoSitActionRef.current = null;
+    if (engine && sitAction && autoSitActionRef.current !== sitAction) {
+      if (sitAction === "sit-sofa" && pose.nearSeat && !pose.seated) { autoSitActionRef.current = sitAction; engine.toggleSit(); }
+      if (sitAction === "sit-jhula" && pose.nearSwing && !pose.riding) { autoSitActionRef.current = sitAction; engine.toggleSit(); }
+    }
+  }, [houseRoom.remote, houseRoom.activeAction, ready, pose.nearSeat, pose.seated, pose.nearSwing, pose.riding]);
+  useEffect(() => {
+    if (!houseRole || !ready) return;
+    const send = () => {
+      const engine = engineRef.current;
+      if (engine) {
+        const value = { ...engine.getPresence(houseRole, houseRoom.activeAction), sentAt: Date.now() } as HousePresence;
+        houseRoom.sendPresence(value);
+        setMyPresence(value);
+      }
+    };
+    send();
+    const id = window.setInterval(send, 100);
+    return () => window.clearInterval(id);
+  }, [houseRole, ready, houseRoom.sendPresence, houseRoom.activeAction]);
   const changeTablet = useCallback((open: boolean) => {
     tabletOpenRef.current = open;
     engineRef.current?.setTabletOpen(open);
@@ -243,6 +274,9 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
   };
 
   const startWith = (eng: TourEngine, id: "arrival" | "skylounge" = "arrival") => {
+    const role = houseRoleRef.current;
+    if (!role) { flash("Choose N or R before entering the house"); return; }
+    eng.setLocalRole(role);
     const stop = STOPS.find((s) => s.id === id) ?? STOPS[0];
     eng.startWalkthrough(stop);
     audioRef.current?.start();
@@ -257,6 +291,18 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
     // Pointer lock is deliberately not requested automatically: the browser can
     // deliver a large synthetic movement delta when the lock engages, which would
     // jerk the view. The user clicks the view (or drags) when ready to look.
+  };
+
+  const chooseHouseRole = (role: HouseRole) => {
+    houseRoleRef.current = role;
+    setHouseRole(role);
+    engineRef.current?.setLocalRole(role);
+    if (ready && autoStartRef.current) {
+      const destination = autoStartRef.current;
+      autoStartRef.current = null;
+      onAutoStartConsumed?.();
+      startWith(engineRef.current!, destination);
+    }
   };
 
   const enter = (id: "arrival" | "skylounge") => {
@@ -362,7 +408,7 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
             if (cancelled) return;
             setReady(true);
             setLoading(false);
-            if (autoStartRef.current) {
+            if (autoStartRef.current && houseRoleRef.current) {
               const destination = autoStartRef.current;
               autoStartRef.current = null;
               onAutoStartConsumed?.();
@@ -451,9 +497,29 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
 
   const hudOn = !started || menuOpen;
   const hudFx = `transition-[opacity,visibility] duration-300 ${hudOn ? "visible opacity-100" : "invisible opacity-0"}`;
+  const partnerDistance = houseRoom.remote && myPresence
+    ? Math.hypot(houseRoom.remote.x - myPresence.x, houseRoom.remote.y - myPresence.y, houseRoom.remote.z - myPresence.z)
+    : Infinity;
+  const partnerClose = partnerDistance < 2.4;
+  const socialLabel = (action: SocialAction) => ({ "hold-hands": "Hold hands tightly", hug: "Hug tightly", "sit-sofa": "Sit together on the sofa", "sit-jhula": "Sit together on the jhula", hi: "Hi!", bye: "Bye!", "love-you": "Love you" })[action];
 
   return (
     <div className="experience-root relative h-dvh w-full select-none overflow-hidden bg-[#14110e] font-sans text-[#f4eee4]">
+      {!houseRole && (
+        <div className="fixed inset-0 z-[100] grid place-items-center bg-[#0c0a09]/88 p-5 backdrop-blur-lg">
+          <div className="w-full max-w-md rounded-[28px] border border-[#d8bd93]/35 bg-[#17130f]/95 p-7 text-center shadow-2xl">
+            <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full border border-[#d8bd93]/45 bg-[#d8bd93]/10 text-[#f1dfbd]"><Users size={22} /></div>
+            <p className="text-[10px] uppercase tracking-[0.28em] text-[#d8bd93]">Before entering the house</p>
+            <h2 className="mt-2 font-serif text-3xl text-[#f6eee2]">Are you N or R?</h2>
+            <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#d7cbbb]/75">Choose your character to join the live shared house. You’ll see each other in first person and in the room. The microphone stays off until you turn it on.</p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button onClick={() => chooseHouseRole("N")} className="rounded-2xl border border-sky-200/25 bg-sky-900/35 p-4 text-left transition hover:bg-sky-800/50"><span className="block font-serif text-2xl text-white">N</span><span className="mt-1 block text-xs text-sky-100/70">Boy avatar</span></button>
+              <button onClick={() => chooseHouseRole("R")} className="rounded-2xl border border-fuchsia-200/25 bg-fuchsia-950/35 p-4 text-left transition hover:bg-fuchsia-900/45"><span className="block font-serif text-2xl text-white">R</span><span className="mt-1 block text-xs text-fuchsia-100/70">Generic 3D avatar</span></button>
+            </div>
+            <p className="mt-5 text-[10px] leading-5 text-amber-100/60">This is the shared public N/R room you approved. Anyone who knows this site can join and select either role. Mic is opt-in.</p>
+          </div>
+        </div>
+      )}
       <FpsCounter />
       <div ref={background} className="absolute inset-0">
         {!ready && <img src={arrivalImage} alt="" fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center" />}
@@ -482,6 +548,8 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
             </div>
           </div>
           <div className="pointer-events-auto flex items-center gap-1.5 md:gap-2.5">
+            {houseRole && <div className="hidden items-center gap-1 rounded-full border border-white/20 bg-black/30 px-2.5 py-2 text-[9px] uppercase tracking-wider text-white/80 sm:flex"><Users size={13} /> {houseRoom.connected ? `${houseRoom.remote?.role} here` : "Waiting for partner"}</div>}
+            {houseRole && <button onClick={() => void houseRoom.toggleMic().catch(() => flash("Microphone permission was not granted"))} aria-label={houseRoom.micEnabled ? "Turn microphone off" : "Turn microphone on"} title={houseRoom.micEnabled ? "Microphone on" : "Turn your microphone on"} className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[10px] uppercase tracking-[0.16em] backdrop-blur-md ${houseRoom.micEnabled ? "border-emerald-300/50 bg-emerald-900/45 text-emerald-100" : "border-white/20 bg-black/25 text-white/75 hover:bg-white/10"}`}>{houseRoom.micEnabled ? <Mic size={14} /> : <MicOff size={14} />}<span className="hidden sm:inline">{houseRoom.micEnabled ? "Mic on" : "Mic off"}</span></button>}
             <button
               onClick={toggleMute}
               aria-pressed={!muted}
@@ -610,6 +678,25 @@ export default function Experience({ onOpenPlans, onHome, startAt, onAutoStartCo
               </div>
             </div>
 
+            {houseRoom.connected && partnerClose && (
+              <div className="pointer-events-auto absolute right-3 top-20 z-40 flex max-w-[min(92vw,310px)] flex-wrap justify-end gap-1.5 rounded-2xl border border-[#d8bd93]/35 bg-[#14110e]/75 p-2 backdrop-blur-md md:right-8">
+                <button onClick={() => houseRoom.requestAction("hold-hands")} className="rounded-full border border-white/20 px-2.5 py-1.5 text-[9px] uppercase tracking-wider hover:bg-white/10"><Hand size={12} className="mr-1 inline"/>Hold hands</button>
+                <button onClick={() => houseRoom.requestAction("hug")} className="rounded-full border border-white/20 px-2.5 py-1.5 text-[9px] uppercase tracking-wider hover:bg-white/10"><Heart size={12} className="mr-1 inline"/>Hug tight</button>
+                <button onClick={() => houseRoom.emote("hi")} className="rounded-full border border-white/20 px-2.5 py-1.5 text-[9px] uppercase tracking-wider hover:bg-white/10">Hi</button>
+                <button onClick={() => houseRoom.emote("bye")} className="rounded-full border border-white/20 px-2.5 py-1.5 text-[9px] uppercase tracking-wider hover:bg-white/10">Bye</button>
+                <button onClick={() => houseRoom.emote("love-you")} className="rounded-full border border-white/20 px-2.5 py-1.5 text-[9px] uppercase tracking-wider hover:bg-white/10">Love you</button>
+                {houseRoom.activeAction && ["hold-hands", "hug", "sit-sofa", "sit-jhula"].includes(houseRoom.activeAction) && <button onClick={houseRoom.releaseAction} className="rounded-full border border-rose-200/30 px-2.5 py-1.5 text-[9px] uppercase tracking-wider text-rose-100 hover:bg-rose-950/40">Release</button>}
+                {(pose.nearSeat || pose.seated) && <button onClick={() => houseRoom.requestAction("sit-sofa")} className="rounded-full border border-white/20 px-2.5 py-1.5 text-[9px] uppercase tracking-wider hover:bg-white/10">Sofa together</button>}
+                {(pose.nearSwing || pose.riding) && <button onClick={() => houseRoom.requestAction("sit-jhula")} className="rounded-full border border-white/20 px-2.5 py-1.5 text-[9px] uppercase tracking-wider hover:bg-white/10">Jhula together</button>}
+              </div>
+            )}
+            {houseRoom.pending && (
+              <div className="pointer-events-auto absolute left-1/2 top-1/2 z-[70] w-[min(88vw,350px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#d8bd93]/45 bg-[#17130f]/95 p-5 text-center shadow-2xl">
+                <p className="font-serif text-xl">{houseRoom.remote?.role} would like to {socialLabel(houseRoom.pending).toLowerCase()}</p>
+                <div className="mt-4 flex justify-center gap-2"><button onClick={houseRoom.acceptAction} className="rounded-full bg-[#dfc69d] px-4 py-2 text-xs font-semibold text-[#20180f]">Accept</button><button onClick={houseRoom.dismissRequest} className="rounded-full border border-white/20 px-4 py-2 text-xs">Not now</button></div>
+              </div>
+            )}
+            {houseRoom.activeAction && <div className="pointer-events-none absolute bottom-28 left-1/2 z-40 -translate-x-1/2 rounded-full border border-[#d8bd93]/35 bg-black/50 px-4 py-2 font-serif text-sm text-[#f7e7c6]">{socialLabel(houseRoom.activeAction)}</div>}
             {/* crosshair when pointer-locked */}
             {locked && !coarse && (
               <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/75 mix-blend-difference" />

@@ -1130,24 +1130,33 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
   }
   root.add(aurora);
 
-  // Very sparse fine stars, rendered from a high-resolution soft point texture.
+  // Keep the atmospheric sprite texture for satellites, but replace the broad
+  // point cloud with only five crisp 3D pin-stars (one instanced draw call).
   const dot = radialTex(256, [[0, "white"], [0.16, "rgba(230,240,255,0.62)"], [0.42, "rgba(230,240,255,0.12)"], [1, "rgba(230,240,255,0)"]]);
-  const field = makeRng(288);
-  for (const [count, size] of [[14, 0.72], [4, 1.0], [1, 1.4]]) {
-    const xyz = new Float32Array(count * 3), rgb = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const az = field() * TAU, altitude = 0.035 + 0.965 * field();
-      const horizontal = Math.sqrt(1 - altitude * altitude);
-      xyz.set([Math.cos(az) * horizontal * 300, altitude * 300, Math.sin(az) * horizontal * 300], i * 3);
-      const v = (0.42 + field() * 0.58) * Math.min(1, altitude * 4);
-      const warm = field() > 0.76;
-      rgb.set([v * (warm ? 1 : 0.88), v * 0.93, v * (warm ? 0.79 : 1)], i * 3);
-    }
-    const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(xyz, 3)).setAttribute("color", new THREE.BufferAttribute(rgb, 3));
-    const stars = new THREE.Points(geo, new THREE.PointsMaterial({ ...glow, map: dot, size, sizeAttenuation: false, vertexColors: true }));
-    stars.name = "star field";
-    root.add(stars);
+  const starCount = 5;
+  const starGeometry = new THREE.SphereGeometry(0.34, 16, 12);
+  const starMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const stars = new THREE.InstancedMesh(starGeometry, starMaterial, starCount);
+  stars.name = "sparse 3D night stars";
+  stars.frustumCulled = false;
+  const starMatrix = new THREE.Matrix4();
+  const starPosition = new THREE.Vector3();
+  const starScale = new THREE.Vector3();
+  const starRotation = new THREE.Quaternion();
+  const starColors = [0xdce8ff, 0xffe8c4, 0xffffff, 0xd8e2ff, 0xfff2da];
+  for (let i = 0; i < starCount; i++) {
+    const azimuth = (i / starCount) * TAU + 0.41;
+    const altitude = [0.28, 0.46, 0.64, 0.79, 0.91][i];
+    const horizontal = Math.sqrt(1 - altitude * altitude);
+    starPosition.set(Math.cos(azimuth) * horizontal * 300, altitude * 300, Math.sin(azimuth) * horizontal * 300);
+    starScale.setScalar(i === 2 ? 0.62 / 0.34 : 1);
+    starMatrix.compose(starPosition, starRotation, starScale);
+    stars.setMatrixAt(i, starMatrix);
+    stars.setColorAt(i, new THREE.Color(starColors[i]));
   }
+  stars.instanceMatrix.needsUpdate = true;
+  if (stars.instanceColor) stars.instanceColor.needsUpdate = true;
+  root.add(stars);
 
   const satellites = [0, 1, 2, 3, 4, 5, 6].map((i) => {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: dot }));
