@@ -223,7 +223,7 @@ export class TourEngine {
     const baseRatio = this.highQuality
       ? Math.min(1.25, Math.max(1, devicePixelRatio || 1))
       : Math.min(1, Math.max(1, devicePixelRatio || 1));
-    const ratio = Math.max(0.55, baseRatio * this.adaptiveResolutionScale);
+    const ratio = Math.max(0.38, baseRatio * this.adaptiveResolutionScale);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -1234,8 +1234,8 @@ export class TourEngine {
       // disables weather or scene features: it only adjusts raster resolution
       // to recover frame time, then slowly restores detail when the GPU has headroom.
       if (this.scaleCooldown > 0) this.scaleCooldown--;
-      else if (this.drawFps < 28 && this.adaptiveResolutionScale > 0.55) {
-        this.adaptiveResolutionScale = Math.max(0.55, this.adaptiveResolutionScale - (this.drawFps < 14 ? 0.14 : 0.09));
+      else if (this.drawFps < 36 && this.adaptiveResolutionScale > 0.38) {
+        this.adaptiveResolutionScale = Math.max(0.38, this.adaptiveResolutionScale - (this.drawFps < 16 ? 0.18 : 0.12));
         this.handleResize();
         this.scaleCooldown = 1;
       } else if (this.drawFps > 48 && this.adaptiveResolutionScale < 1) {

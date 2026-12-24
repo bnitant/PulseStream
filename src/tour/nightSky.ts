@@ -1130,10 +1130,10 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
   }
   root.add(aurora);
 
-  // A restrained set of crisp points avoids the distracting dotted/pixel sky.
-  const dot = radialTex(128, [[0, "white"], [0.18, "rgba(230,240,255,0.56)"], [0.48, "rgba(230,240,255,0.1)"], [1, "rgba(230,240,255,0)"]]);
+  // Very sparse fine stars, rendered from a high-resolution soft point texture.
+  const dot = radialTex(256, [[0, "white"], [0.16, "rgba(230,240,255,0.62)"], [0.42, "rgba(230,240,255,0.12)"], [1, "rgba(230,240,255,0)"]]);
   const field = makeRng(288);
-  for (const [count, size] of [[56, 0.72], [10, 0.9], [2, 1.2]]) {
+  for (const [count, size] of [[14, 0.72], [4, 1.0], [1, 1.4]]) {
     const xyz = new Float32Array(count * 3), rgb = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const az = field() * TAU, altitude = 0.035 + 0.965 * field();

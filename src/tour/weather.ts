@@ -842,6 +842,7 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3();
   let raining = false;
+  let lastRainVisualUpdate = -Infinity;
   let snowing = false;
   let accumulation = 0;
   let onFoot = true;
@@ -947,7 +948,10 @@ export function buildWeather(ctx: Ctx, renderer: THREE.WebGLRenderer): Weather {
       rain.visible = showRain;
       splashes.visible = showRain;
       mist.visible = showRain;
-      if (showRain) {
+      // Keep the rainfall visible but update its instance buffers at 30 Hz; the
+      // renderer still draws every frame, while this avoids redundant CPU uploads.
+      if (showRain && t - lastRainVisualUpdate >= 1 / 30) {
+        lastRainVisualUpdate = t;
         // Gusting wind: drops slant and drift with a slow breathing variation.
         velocity.set(-1.35 + Math.sin(t * 0.11) * 0.55, -11.5, -0.45 + Math.cos(t * 0.09) * 0.3).normalize();
         dropQuat.setFromUnitVectors(new THREE.Vector3(0, 1, 0), velocity.clone().negate());
