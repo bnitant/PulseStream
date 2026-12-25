@@ -559,16 +559,21 @@ export class TourEngine {
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.2, 12), skin); neck.position.y = 1.43; root.add(neck);
     const collar = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.025, 3, 8), new THREE.MeshStandardMaterial({ color: role === "N" ? 0xe6e0d2 : 0xd9c9d0, roughness: 0.85 }));
     collar.position.set(0, 1.43, -0.19); collar.rotation.x = Math.PI / 2; root.add(collar);
-    const head = new THREE.Group(); head.position.y = 1.63; root.add(head);
+    const head = new THREE.Group(); head.position.y = 1.63; head.scale.setScalar(1.48); root.add(head);
     const face = new THREE.Mesh(sphere, skin); face.scale.set(0.86, 1, 0.82); head.add(face);
-    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.48), hair);
-    hairCap.position.y = 0.075; head.add(hairCap);
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.58), hair);
+    hairCap.position.set(0, 0.085, 0.005); hairCap.scale.set(role === "R" ? 1.08 : 1.02, 1.12, 1.05); head.add(hairCap);
+    const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 9), hair);
+    fringe.position.set(role === "R" ? -0.055 : 0.015, 0.105, -0.12); fringe.scale.set(1.25, 0.62, 0.72); head.add(fringe);
+    if (role === "R") {
+      for (const side of [-1, 1]) { const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.16, 4, 8), hair); lock.position.set(side * 0.158, -0.13, -0.015); lock.rotation.z = side * -0.08; head.add(lock); }
+    }
     const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xf1e9dd, roughness: 0.45 });
     const eyeMat = new THREE.MeshStandardMaterial({ color: 0x33251d, roughness: 0.4 });
     const browMat = new THREE.MeshStandardMaterial({ color: 0x34251e, roughness: 0.92 });
     for (const x of [-0.072, 0.072]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 8), eyeWhite); eye.position.set(x, 0.018, -0.157); head.add(eye);
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), eyeMat); iris.position.set(x, 0.016, -0.179); head.add(iris);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.037, 12, 8), eyeWhite); eye.position.set(x, 0.018, -0.157); head.add(eye);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 8), eyeMat); iris.position.set(x, 0.016, -0.179); head.add(iris);
       const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.055, 3, 6), browMat); brow.position.set(x, 0.067, -0.157); brow.rotation.z = x < 0 ? 0.15 : -0.15; head.add(brow);
     }
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), skin); nose.scale.set(0.62, 0.82, 0.72); nose.position.set(0, -0.025, -0.191); head.add(nose);
@@ -700,7 +705,7 @@ export class TourEngine {
     const p = this.player;
     const dx = p.x - peer.x, dz = p.z - peer.z;
     const distance = Math.max(0.001, Math.hypot(dx, dz));
-    const wantedGap = action === "hug" ? 0.62 : 0.88;
+    const wantedGap = action === "hug" ? 0.52 : 0.78;
     const targetX = peer.x + (dx / distance) * wantedGap;
     const targetZ = peer.z + (dz / distance) * wantedGap;
     const blend = Math.min(1, dt * 2.8);
@@ -728,10 +733,10 @@ export class TourEngine {
     arms.leftLeg.rotation.x = sitting ? 1.05 : moving ? Math.sin(phase) * 0.35 : 0;
     arms.rightLeg.rotation.x = sitting ? 1.05 : moving ? -Math.sin(phase) * 0.35 : 0;
     const lovePhase = (this.clock - this.socialActionStartedAt) % 3.3;
-    arms.leftArm.rotation.x = action === "hug" ? 1.12 : action === "hold-hands" ? 0.92 : action === "love-you" ? (lovePhase < 0.8 ? -0.35 : 1.05) : moving ? -Math.sin(phase) * 0.18 : 0;
-    arms.rightArm.rotation.x = action === "hug" ? 1.12 : action === "hold-hands" ? 0.92 : action === "love-you" ? (lovePhase < 0.8 ? -0.35 : 1.05) : moving ? Math.sin(phase) * 0.18 : 0;
-    arms.leftArm.rotation.z = action === "hug" ? 1.05 : action === "hold-hands" ? 0.38 : action === "love-you" ? 0.78 : action === "bye" ? 1.1 + Math.sin(phase * 2) * 0.16 : 0;
-    arms.rightArm.rotation.z = action === "hug" ? -1.05 : action === "hold-hands" ? -0.38 : action === "love-you" ? -0.78 : action === "hi" ? -1.1 + Math.sin(phase * 2) * 0.16 : 0;
+    arms.leftArm.rotation.x = action === "hug" ? 1.42 : action === "hold-hands" ? 1.18 : action === "love-you" ? (lovePhase < 0.8 ? -0.35 : 1.05) : moving ? -Math.sin(phase) * 0.18 : 0;
+    arms.rightArm.rotation.x = action === "hug" ? 1.42 : action === "hold-hands" ? 1.18 : action === "love-you" ? (lovePhase < 0.8 ? -0.35 : 1.05) : moving ? Math.sin(phase) * 0.18 : 0;
+    arms.leftArm.rotation.z = action === "hug" ? 1.28 : action === "hold-hands" ? 0.78 : action === "love-you" ? 0.78 : action === "bye" ? 1.1 + Math.sin(phase * 2) * 0.16 : 0;
+    arms.rightArm.rotation.z = action === "hug" ? -1.28 : action === "hold-hands" ? -0.78 : action === "love-you" ? -0.78 : action === "hi" ? -1.1 + Math.sin(phase * 2) * 0.16 : 0;
     if (s.pose === "sofa" || s.pose === "jhula") root.position.y = THREE.MathUtils.damp(root.position.y, s.y - 0.52, 7, dt);
     else root.position.y = THREE.MathUtils.damp(root.position.y, s.y, 7, dt);
   }
