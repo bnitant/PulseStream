@@ -130,6 +130,38 @@ const ACTIVE = new Set([
   "shift",
 ]);
 
+let skinTextureCache: THREE.CanvasTexture | null = null;
+function skinMaterial() {
+  if (!skinTextureCache) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const base = ctx.createLinearGradient(0, 0, 512, 512);
+      base.addColorStop(0, "#e0b499"); base.addColorStop(0.48, "#c99172"); base.addColorStop(1, "#e2b79a");
+      ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+      // Fine, low-contrast pores and soft dermatoglyphic creases for close-up hands.
+      let seed = 0x4d3a21;
+      const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      for (let i = 0; i < 5200; i++) {
+        const x = rand() * 512, y = rand() * 512, r = 0.25 + rand() * 0.7;
+        ctx.fillStyle = rand() > 0.5 ? "rgba(91,48,35,0.045)" : "rgba(255,232,212,0.055)";
+        ctx.beginPath(); ctx.ellipse(x, y, r, r * (0.55 + rand()), 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = "rgba(105,59,43,0.075)"; ctx.lineWidth = 1.2;
+      for (let i = 0; i < 18; i++) {
+        const y = 42 + i * 25 + rand() * 8;
+        ctx.beginPath(); ctx.moveTo(20, y); ctx.bezierCurveTo(155, y - 10, 330, y + 11, 492, y - 3); ctx.stroke();
+      }
+    }
+    skinTextureCache = new THREE.CanvasTexture(canvas);
+    skinTextureCache.colorSpace = THREE.SRGBColorSpace;
+    skinTextureCache.wrapS = skinTextureCache.wrapT = THREE.RepeatWrapping;
+    skinTextureCache.needsUpdate = true;
+  }
+  return new THREE.MeshStandardMaterial({ map: skinTextureCache, bumpMap: skinTextureCache, bumpScale: 0.012, color: 0xffffff, roughness: 0.72 });
+}
+
 /**
  * First-person walker + cinematic overview camera.
  * The world is walked in real 3D: floors, ramps, walls and furniture are all
@@ -516,7 +548,7 @@ export class TourEngine {
 
   private makeAvatar(role: "N" | "R") {
     const root = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: 0xc8926e, roughness: 0.84 });
+    const skin = skinMaterial();
     const shirt = new THREE.MeshStandardMaterial({ color: role === "N" ? 0x4b7891 : 0x87627f, roughness: 0.8 });
     const pants = new THREE.MeshStandardMaterial({ color: 0x303746, roughness: 0.92 });
     const hair = new THREE.MeshStandardMaterial({ color: 0x211915, roughness: 0.95 });
@@ -571,7 +603,7 @@ export class TourEngine {
   private installLocalHands() {
     if (this.localHands) return;
     const hands = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: 0xc8926e, roughness: 0.84 });
+    const skin = skinMaterial();
     const sleeve = new THREE.MeshStandardMaterial({ color: this.localRole === "N" ? 0x4b7891 : 0x87627f, roughness: 0.85 });
     for (const side of [-1, 1]) {
       const arm = new THREE.Group(); arm.position.set(side * 0.38, -0.34, -0.63); arm.rotation.z = side * -0.28; hands.add(arm);

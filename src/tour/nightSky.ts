@@ -491,7 +491,7 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
     const starData: { rad: number; ang: number; omega: number; yOff: number }[] = [];
     if (gdef.orbitStars !== false) {
       // 3D orbiting star clusters & OB associations aligned to the galaxy's disk plane
-      const SCOUNT = 320;
+      const SCOUNT = 180;
       sPos = new THREE.Float32BufferAttribute(new Float32Array(SCOUNT * 3), 3).setUsage(THREE.DynamicDrawUsage);
       const sCol = new Float32Array(SCOUNT * 3);
       const srnd = makeRng(gdef.name.length * 431 + 17);
@@ -522,7 +522,7 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
       );
       sLayer.rotation.z = -gdef.majorAngle;
       sLayer.scale.set(1, gdef.minorScale, 1);
-      const starsPts = new THREE.Points(sGeo, new THREE.PointsMaterial({ ...glow, map: starDot, vertexColors: true, size: 0.16, opacity: 0.78, sizeAttenuation: true }));
+      const starsPts = new THREE.Points(sGeo, new THREE.PointsMaterial({ ...glow, map: starDot, vertexColors: true, size: 0.045, opacity: 0.68, sizeAttenuation: true }));
       starsPts.name = `${gdef.name}-stars`;
       sLayer.add(starsPts);
       mesh.add(sLayer);
@@ -1130,38 +1130,41 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
   }
   root.add(aurora);
 
-  // Keep the atmospheric sprite texture for satellites, but replace the broad
-  // point cloud with only five crisp 3D pin-stars (one instanced draw call).
-  const dot = radialTex(256, [[0, "white"], [0.16, "rgba(230,240,255,0.62)"], [0.42, "rgba(230,240,255,0.12)"], [1, "rgba(230,240,255,0)"]]);
-  const starCount = 5;
-  const starGeometry = new THREE.SphereGeometry(0.34, 16, 12);
-  const starMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  const stars = new THREE.InstancedMesh(starGeometry, starMaterial, starCount);
-  stars.name = "sparse 3D night stars";
-  stars.frustumCulled = false;
-  const starMatrix = new THREE.Matrix4();
-  const starPosition = new THREE.Vector3();
-  const starScale = new THREE.Vector3();
-  const starRotation = new THREE.Quaternion();
-  const starColors = [0xdce8ff, 0xffe8c4, 0xffffff, 0xd8e2ff, 0xfff2da];
-  for (let i = 0; i < starCount; i++) {
-    const azimuth = (i / starCount) * TAU + 0.41;
-    const altitude = [0.28, 0.46, 0.64, 0.79, 0.91][i];
-    const horizontal = Math.sqrt(1 - altitude * altitude);
-    starPosition.set(Math.cos(azimuth) * horizontal * 300, altitude * 300, Math.sin(azimuth) * horizontal * 300);
-    starScale.setScalar(i === 2 ? 0.62 / 0.34 : 1);
-    starMatrix.compose(starPosition, starRotation, starScale);
-    stars.setMatrixAt(i, starMatrix);
-    stars.setColorAt(i, new THREE.Color(starColors[i]));
-  }
-  stars.instanceMatrix.needsUpdate = true;
-  if (stars.instanceColor) stars.instanceColor.needsUpdate = true;
-  root.add(stars);
+  // Natural-looking night sky: many tiny, high-resolution pinpoints plus a few
+  // slightly brighter stars. Avoid low-resolution, enlarged billboard dots.
+  const dot = radialTex(256, [[0, "white"], [0.12, "rgba(245,248,255,0.82)"], [0.34, "rgba(230,240,255,0.28)"], [1, "rgba(230,240,255,0)"]]);
+  const starRng = makeRng(8817);
+  const makeStarLayer = (count: number, size: number, name: string, opacity: number) => {
+    const xyz = new Float32Array(count * 3), rgb = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const az = starRng() * TAU;
+      const altitude = 0.018 + starRng() * 0.972;
+      const horizontal = Math.sqrt(1 - altitude * altitude);
+      xyz.set([Math.cos(az) * horizontal * 300, altitude * 300, Math.sin(az) * horizontal * 300], i * 3);
+      const brightness = 0.45 + starRng() * 0.5;
+      const tint = starRng() > 0.82 ? [1, 0.82, 0.67] : [0.82, 0.9, 1];
+      rgb.set([tint[0] * brightness, tint[1] * brightness, tint[2] * brightness], i * 3);
+    }
+    const geometry = new THREE.BufferGeometry()
+      .setAttribute("position", new THREE.BufferAttribute(xyz, 3))
+      .setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+    const material = new THREE.PointsMaterial({
+      map: dot, size, sizeAttenuation: false, vertexColors: true,
+      transparent: true, opacity, depthWrite: false, toneMapped: false,
+      blending: THREE.NormalBlending,
+    });
+    const field = new THREE.Points(geometry, material);
+    field.name = name;
+    field.frustumCulled = false;
+    root.add(field);
+  };
+  makeStarLayer(220, 0.95, "fine natural star field", 0.82);
+  makeStarLayer(18, 1.45, "bright natural stars", 0.9);
 
   const satellites = [0, 1, 2, 3, 4, 5, 6].map((i) => {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ ...glow, map: dot }));
     sprite.name = "satellite";
-    sprite.scale.set(2.2, 2.2, 1);
+    sprite.scale.set(0.42, 0.42, 1);
     const az = (i / 7) * TAU + 0.6, el = 0.65 + (i % 4) * 0.28;
     const start = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
     const tangent = new THREE.Vector3().crossVectors(start, new THREE.Vector3(0.3, 0.9, -0.2)).normalize();
@@ -1170,8 +1173,8 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
   });
 
   const streak = streakTex();
-  const meteorGeo = new THREE.PlaneGeometry(54, 0.55);
-  const meteors = Array.from({ length: 16 }, () => {
+  const meteorGeo = new THREE.PlaneGeometry(10, 0.07);
+  const meteors = Array.from({ length: 4 }, () => {
     const mesh = new THREE.Mesh(meteorGeo, new THREE.MeshBasicMaterial({ ...glow, map: streak, opacity: 0 }));
     mesh.visible = false;
     mesh.name = "shooting star";
@@ -1329,9 +1332,8 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
       gargantuaMat.uniforms.uTime.value = clock;
       nextMeteor -= dt;
       if (nextMeteor <= 0) {
-        const shower = rnd() < 0.28 ? 3 : rnd() < 0.68 ? 2 : 1;
-        for (let i = 0; i < shower; i++) launch();
-        nextMeteor = 1.4 + rnd() * 3.8;
+        launch();
+        nextMeteor = 14 + rnd() * 20;
       }
       for (const m of meteors) {
         if (!m.mesh.visible) continue;
@@ -1344,13 +1346,13 @@ export function buildNightSky(ctx: Ctx, moonDir: THREE.Vector3): NightSky {
         m.mesh.lookAt(0, 0, 0);
         travel.applyQuaternion(inv.copy(m.mesh.quaternion).invert());
         m.mesh.rotateZ(Math.atan2(travel.y, travel.x));
-        m.mesh.material.opacity = 0.95 * Math.sin(Math.PI * m.age / m.life);
+        m.mesh.material.opacity = 0.38 * Math.sin(Math.PI * m.age / m.life);
       }
       for (const s of satellites) {
         const a = s.speed * clock + s.phase;
         s.sprite.position.copy(s.start).multiplyScalar(Math.cos(a)).addScaledVector(s.tangent, Math.sin(a)).multiplyScalar(SKY_R * 0.98);
         s.sprite.visible = s.sprite.position.y > 5;
-        s.sprite.material.opacity = Math.max(0.15, 0.55 + 0.45 * Math.sin(t * 2.4 + s.phase * 3));
+        s.sprite.material.opacity = Math.max(0.08, 0.16 + 0.06 * Math.sin(t * 2.4 + s.phase * 3));
       }
       bases.forEach(([x, y, z], i) => {
         coords.setXYZ(
